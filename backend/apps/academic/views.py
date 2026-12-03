@@ -23,6 +23,7 @@ from .serializers import (
 from .services import (
     close_academic_year, copy_classes_to_year, promote_students,
     calculate_positions, get_students_eligible_for_promotion,
+    generate_student_number, generate_employee_number,
 )
 
 
@@ -160,6 +161,11 @@ class TeacherProfileViewSet(viewsets.ModelViewSet):
     serializer_class   = TeacherProfileSerializer
     permission_classes = [IsAdminOrDOS]
 
+    @action(detail=False, methods=['get'], url_path='next-employee-number')
+    def next_employee_number(self, request):
+        """Preview the next auto-generated employee number without saving."""
+        return Response({'employee_number': generate_employee_number()})
+
     @action(detail=False, methods=['post'], url_path='create-with-account')
     def create_with_account(self, request):
         """
@@ -197,9 +203,14 @@ class TeacherProfileViewSet(viewsets.ModelViewSet):
                     full_name = request.data['full_name'].strip(),
                     role      = User.TEACHER,
                 )
+                # Use provided employee number or auto-generate one
+                emp_number = request.data.get('employee_number', '').strip()
+                if not emp_number:
+                    emp_number = generate_employee_number()
+
                 profile = TeacherProfile.objects.create(
                     user            = user,
-                    employee_number = request.data.get('employee_number', ''),
+                    employee_number = emp_number,
                     phone           = request.data.get('phone', ''),
                     specialisation  = request.data.get('specialisation', ''),
                 )
@@ -234,6 +245,11 @@ class StudentViewSet(viewsets.ModelViewSet):
     search_fields      = ['full_name', 'student_number']
     filterset_fields   = ['status']
 
+    @action(detail=False, methods=['get'], url_path='next-number')
+    def next_number(self, request):
+        """Preview the next auto-generated student number without saving."""
+        return Response({'student_number': generate_student_number()})
+
     @action(detail=False, methods=['post'], url_path='register')
     def register(self, request):
         """
@@ -261,24 +277,18 @@ class StudentViewSet(viewsets.ModelViewSet):
 
         # Validate required fields
         errors = {}
-        if not request.data.get('student_number', '').strip():
-            errors['student_number'] = ['Student number is required.']
         if not request.data.get('full_name', '').strip():
             errors['full_name'] = ['Full name is required.']
         if errors:
             return Response(errors, status=status.HTTP_400_BAD_REQUEST)
 
-        # Check duplicate student number
-        if Student.objects.filter(student_number=request.data['student_number'].strip()).exists():
-            return Response(
-                {'student_number': ['This student number is already in use.']},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        # Auto-generate student number
+        student_number = generate_student_number()
 
         try:
             with transaction.atomic():
                 student = Student.objects.create(
-                    student_number = request.data['student_number'].strip(),
+                    student_number = student_number,
                     full_name      = request.data['full_name'].strip(),
                     gender         = request.data.get('gender', ''),
                     date_of_birth  = request.data.get('date_of_birth') or None,

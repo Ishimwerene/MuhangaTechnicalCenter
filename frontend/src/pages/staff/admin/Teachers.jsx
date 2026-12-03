@@ -4,10 +4,10 @@ import { useForm } from 'react-hook-form'
 import toast from 'react-hot-toast'
 import {
   UserCheck, Plus, Search, X, Edit2,
-  Mail, Phone, Hash, CheckCircle2, XCircle, Eye, EyeOff,
+  Mail, Phone, Hash, CheckCircle2, XCircle, Eye, EyeOff, Sparkles,
 } from 'lucide-react'
 import api from '@/api/client'
-import { getTeachers, updateTeacher } from '@/api/academic'
+import { getTeachers, updateTeacher, getNextEmployeeNumber } from '@/api/academic'
 
 // ── Add Teacher Modal — single form, one atomic API call ────────
 function AddTeacherModal({ onClose }) {
@@ -15,6 +15,14 @@ function AddTeacherModal({ onClose }) {
   const [showPass, setShowPass] = useState(false)
 
   const { register, handleSubmit, formState: { errors } } = useForm()
+
+  // Fetch next auto-generated employee number for preview
+  const { data: nextEmpData } = useQuery({
+    queryKey: ['next-employee-number'],
+    queryFn:  getNextEmployeeNumber,
+    staleTime: 0,
+  })
+  const previewEmpNumber = nextEmpData?.data?.employee_number ?? '…'
 
   const mutation = useMutation({
     mutationFn: (data) =>
@@ -145,15 +153,26 @@ function AddTeacherModal({ onClose }) {
               Teacher Profile <span className="font-normal normal-case">(optional)</span>
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="field-label">Employee Number</label>
-                <input
-                  className="input"
-                  placeholder="e.g. EMP-001"
-                  {...register('employee_number')}
-                />
+            {/* Auto-generated employee number */}
+            <div>
+              <label className="field-label">Employee Number</label>
+              <div className="flex items-center gap-3 bg-teal-50 border border-teal-200 px-4 py-2.5 rounded-lg">
+                <Sparkles size={15} className="text-teal-500 flex-shrink-0" />
+                <div>
+                  <span className="font-bold text-navy font-mono tracking-wider">
+                    {previewEmpNumber}
+                  </span>
+                  <span className="text-teal-600 text-xs ml-3 font-medium">
+                    Auto-generated · assigned on save
+                  </span>
+                </div>
               </div>
+              <p className="text-xs text-slate-400 mt-1">
+                Format: <code className="bg-slate-100 px-1 rounded">MTC-EMP001</code> — sequential, unique
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className="field-label">Phone Number</label>
                 <input
@@ -162,15 +181,14 @@ function AddTeacherModal({ onClose }) {
                   {...register('phone')}
                 />
               </div>
-            </div>
-
-            <div>
-              <label className="field-label">Specialisation</label>
-              <input
-                className="input"
-                placeholder="e.g. Software Development, Mathematics"
-                {...register('specialisation')}
-              />
+              <div>
+                <label className="field-label">Specialisation</label>
+                <input
+                  className="input"
+                  placeholder="e.g. Software Development"
+                  {...register('specialisation')}
+                />
+              </div>
             </div>
           </div>
 

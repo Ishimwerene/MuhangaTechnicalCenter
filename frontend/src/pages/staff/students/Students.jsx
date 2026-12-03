@@ -6,10 +6,11 @@ import toast from 'react-hot-toast'
 import {
   Users, Plus, Search, TrendingUp, X, Eye,
   CheckCircle2, AlertCircle, BookOpen, Phone,
-  User, Hash, Calendar, GraduationCap,
+  User, Hash, Calendar, GraduationCap, Sparkles,
 } from 'lucide-react'
 import {
   getStudents, registerStudent, getYears, getClasses,
+  getNextStudentNumber,
 } from '@/api/academic'
 import clsx from 'clsx'
 
@@ -30,6 +31,14 @@ function AddStudentModal({ onClose }) {
   const { register, handleSubmit, formState: { errors } } = useForm({
     defaultValues: { gender: '', guardian_relationship: 'Father' },
   })
+
+  // Fetch the next auto-generated student number for preview
+  const { data: nextNumData } = useQuery({
+    queryKey: ['next-student-number'],
+    queryFn:  getNextStudentNumber,
+    staleTime: 0,
+  })
+  const previewNumber = nextNumData?.data?.student_number ?? '…'
 
   // Fetch open years and classes for enrolment
   const { data: yearsData } = useQuery({ queryKey: ['years'], queryFn: getYears })
@@ -100,16 +109,23 @@ function AddStudentModal({ onClose }) {
                 <User size={12} /> Student Details
               </div>
               <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="field-label">Student Number *</label>
-                  <input
-                    className={`input ${errors.student_number ? 'input-error' : ''}`}
-                    placeholder="e.g. MTC-2027-001"
-                    {...register('student_number', { required: 'Student number is required' })}
-                  />
-                  {errors.student_number && (
-                    <p className="text-red-500 text-xs mt-1">{errors.student_number.message}</p>
-                  )}
+                {/* Auto-generated student number — read only */}
+                <div className="col-span-2">
+                  <label className="field-label">Student Number</label>
+                  <div className="flex items-center gap-3 bg-teal-50 border border-teal-200 px-4 py-2.5 rounded-lg">
+                    <Sparkles size={15} className="text-teal-500 flex-shrink-0" />
+                    <div>
+                      <span className="font-bold text-navy text-lg font-mono tracking-wider">
+                        {previewNumber}
+                      </span>
+                      <span className="text-teal-600 text-xs ml-3 font-medium">
+                        Auto-generated · assigned on save
+                      </span>
+                    </div>
+                  </div>
+                  <p className="text-xs text-slate-400 mt-1">
+                    Format: <code className="bg-slate-100 px-1 rounded">YYMTCnnn</code> — e.g. 26MTC001, 26MTC002…
+                  </p>
                 </div>
                 <div>
                   <label className="field-label">Full Name *</label>

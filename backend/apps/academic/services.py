@@ -9,6 +9,88 @@ from .models import (
 )
 
 
+# ─────────────────────────────────────────────────────────────
+# ID GENERATION
+# ─────────────────────────────────────────────────────────────
+
+def generate_student_number() -> str:
+    """
+    Generate a unique student number in the format:  26MTC001
+    - '26'  = last two digits of the current year
+    - 'MTC' = school code
+    - '001' = 3-digit sequential counter (resets each year)
+
+    Examples: 26MTC001, 26MTC002 … 26MTC999, 27MTC001 …
+    If the counter exceeds 999 it expands: 26MTC1000
+    """
+    from .models import Student
+
+    year_prefix = timezone.now().strftime('%y')   # '26' for 2026
+    prefix      = f'{year_prefix}MTC'
+
+    # Find the highest existing number with this year prefix
+    last = (
+        Student.objects
+        .filter(student_number__startswith=prefix)
+        .order_by('-student_number')
+        .first()
+    )
+
+    if last:
+        try:
+            seq = int(last.student_number[len(prefix):]) + 1
+        except (ValueError, IndexError):
+            seq = 1
+    else:
+        seq = 1
+
+    candidate = f'{prefix}{seq:03d}'
+
+    # Guarantee uniqueness (handle race conditions)
+    while Student.objects.filter(student_number=candidate).exists():
+        seq += 1
+        candidate = f'{prefix}{seq:03d}'
+
+    return candidate
+
+
+def generate_employee_number() -> str:
+    """
+    Generate a unique employee number in the format:  MTC-EMP001
+    - 'MTC-EMP' = fixed prefix
+    - '001'     = 3-digit global sequential counter
+
+    Examples: MTC-EMP001, MTC-EMP002 … MTC-EMP999, MTC-EMP1000
+    """
+    from .models import TeacherProfile
+
+    prefix = 'MTC-EMP'
+
+    last = (
+        TeacherProfile.objects
+        .filter(employee_number__startswith=prefix)
+        .order_by('-employee_number')
+        .first()
+    )
+
+    if last:
+        try:
+            seq = int(last.employee_number[len(prefix):]) + 1
+        except (ValueError, IndexError):
+            seq = 1
+    else:
+        seq = 1
+
+    candidate = f'{prefix}{seq:03d}'
+
+    while TeacherProfile.objects.filter(employee_number=candidate).exists():
+        seq += 1
+        candidate = f'{prefix}{seq:03d}'
+
+    return candidate
+
+
+
 def close_academic_year(year: AcademicYear, closed_by, closing_remarks: str = '') -> AcademicYear:
     """
     Mark an academic year as closed. Raises ValueError if it is already closed.
