@@ -696,59 +696,159 @@ function NewClassModal({ onClose }) {
 
 function AssignTeacherModal({ classItem, onClose }) {
   const qc = useQueryClient()
-  const { register, handleSubmit } = useForm()
+  const { register, handleSubmit, watch } = useForm()
+
   const { data: teachersData } = useQuery({ queryKey: ['teachers'], queryFn: getTeachers })
   const teachers = teachersData?.data?.results || teachersData?.data || []
 
-  const mutation = useMutation({
+  // Load current assignments for this class
+  const { data: assignmentsData, isLoading: loadingAssignments } = useQuery({
+    queryKey: ['teacher-classes', classItem.id],
+    queryFn:  () => getTeacherClasses({ class_def: classItem.id }),
+  })
+  const assignments = assignmentsData?.data?.results || assignmentsData?.data || []
+
+  // IDs already assigned — exclude from dropdown
+  const assignedTeacherIds = assignments.map(a => a.teacher)
+
+  // Available teachers = all teachers minus already assigned
+  const availableTeachers = teachers.filter(t => !assignedTeacherIds.includes(t.id))
+
+  const selectedId = parseInt(watch('teacher') || '0')
+
+  const assignMutation = useMutation({
     mutationFn: (data) => assignTeacher({
       teacher:          parseInt(data.teacher),
       class_def:        classItem.id,
-      is_class_teacher: data.is_class_teacher === true || data.is_class_teacher === 'true',
+      is_class_teacher: !!data.is_class_teacher,
     }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['classes'] }); toast.success('Teacher assigned.'); onClose() },
-    onError:   (err) => toast.error(err?.response?.data?.non_field_errors?.[0] || 'Assignment failed.'),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['teacher-classes', classItem.id] })
+      qc.invalidateQueries({ queryKey: ['classes'] })
+      toast.success('Teacher assigned successfully.')
+    },
+    onError: (err) => {
+      const d = err?.response?.data
+      toast.error(d?.non_field_errors?.[0] || d?.detail || 'Assignment failed.')
+    },
+  })
+
+  const removeMutation = useMutation({
+    mutationFn: (assignmentId) => removeAssignment(assignmentId),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['teacher-classes', classItem.id] })
+      qc.invalidateQueries({ queryKey: ['classes'] })
+      toast.success('Teacher removed from class.')
+    },
+    onError: () => toast.error('Failed to remove teacher.'),
   })
 
   return (
     <div className="modal-overlay">
-      <div className="modal-box max-w-sm">
+      <div className="modal-box max-w-md">
         <div className="modal-header">
           <div className="flex items-center gap-3">
-            <UserCheck size={18} className="text-teal-600" />
+            <div className="w-9 h-9 rounded-lg bg-teal-50 flex items-center justify-center">
+              <UserCheck size={18} className="text-teal-600" />
+            </div>
             <div>
-              <div className="font-bold text-navy">Assign Teacher</div>
+              <div className="font-bold text-navy">Manage Class Teachers</div>
               <div className="text-xs text-slate-400">{classItem.label}</div>
             </div>
           </div>
           <button onClick={onClose} className="text-slate-400 hover:text-slate-600"><X size={20} /></button>
         </div>
-        <form onSubmit={handleSubmit(d => mutation.mutate(d))}>
-          <div className="modal-body space-y-4">
-            <div>
-              <label className="field-label">Teacher *</label>
-              <select className="input" {...register('teacher', { required: true })}>
-                <option value="">— Select teacher —</option>
-                {teachers.map(t => <option key={t.id} value={t.id}>{t.full_name}</option>)}
-              </select>
+
+        <div className="modal-body space-y-5">
+
+          {/* ── Currently assigned ── */}
+          <div>
+            <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
+              Currently Assigned
             </div>
-            <div className="flex items-center gap-3">
-              <input type="checkbox" id="class_teacher" className="w-4 h-4 accent-teal-500"
-                {...register('is_class_teacher')} />
-              <label htmlFor="class_teacher" className="text-sm text-slate-700">Set as Class Teacher</label>
+            {loadingAssignments ? (
+              <div className="animate-pulse h-10 bg-slate-100 rounded" />
+            ) : assignments.length === 0 ? (
+              <div className="text-sm text-slate-400 italic py-2">
+                No teachers assigned to this class yet.
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {assignments.map(a => (
+                  <div key={a.id}
+                    className="flex items-center justify-between bg-teal-50 border border-teal-100 px-3 py-2 rounded-lg">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-7 h-7 rounded-full bg-teal-500 flex items-center justify-center
+                                      text-white text-xs font-bold">
+                        {a.teacher_name?.[0]?.toUpperCase()}
+                      </div>
+                      <div>
+                        <div className="text-sm font-semibold text-navy">{a.teacher_name}</div>
+                        {a.is_class_teacher && (
+                          <span className="text-xs text-teal-600 font-medium">★ Class Teacher</span>
+                        )}
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => removeMutation.mutate(a.id)}
+                      disabled={removeMutation.isPending}
+                      className="btn-secondary btn-sm text-red-500 hover:bg-red-50 flex items-center gap-1">
+                      <Trash2 size={12} /> Remove
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* ── Add new teacher ── */}
+          <div className="border-t border-slate-100 pt-4">
+            <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">
+              Add Another Teacher
             </div>
+
+            {availableTeachers.length === 0 ? (
+              <div className="alert-info flex gap-2">
+                <CheckCircle2 size={14} className="text-blue-500 flex-shrink-0 mt-0.5" />
+                <span className="text-sm">
+                  All teachers are already assigned to this class.
+                </span>
+              </div>
+            ) : (
+              <form onSubmit={handleSubmit(d => assignMutation.mutate(d))} className="space-y-3">
+                <div>
+                  <label className="field-label">Select Teacher *</label>
+                  <select className="input" {...register('teacher', { required: true })}>
+                    <option value="">— Select teacher —</option>
+                    {availableTeachers.map(t => (
+                      <option key={t.id} value={t.id}>{t.full_name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="flex items-center gap-3">
+                  <input type="checkbox" id="class_teacher_new"
+                    className="w-4 h-4 accent-teal-500"
+                    {...register('is_class_teacher')} />
+                  <label htmlFor="class_teacher_new" className="text-sm text-slate-700">
+                    Set as Class Teacher (form teacher)
+                  </label>
+                </div>
+                <button
+                  type="submit"
+                  disabled={assignMutation.isPending || !selectedId}
+                  className="btn-primary w-full justify-center">
+                  {assignMutation.isPending ? 'Assigning…' : 'Assign Teacher'}
+                </button>
+              </form>
+            )}
           </div>
-          <div className="modal-footer">
-            <button type="submit" disabled={mutation.isPending} className="btn-primary">
-              {mutation.isPending ? 'Assigning…' : 'Assign Teacher'}
-            </button>
-            <button type="button" onClick={onClose} className="btn-secondary">Cancel</button>
-          </div>
-        </form>
+        </div>
+
+        <div className="modal-footer pt-0">
+          <button onClick={onClose} className="btn-secondary">Done</button>
+        </div>
       </div>
     </div>
-  )
-}
 
 // ═══════════════════════════════════════════════════════════════
 //  CLASSES TAB
@@ -757,6 +857,231 @@ function AssignTeacherModal({ classItem, onClose }) {
 function ClassesTab() {
   const [showNew,    setShowNew]    = useState(false)
   const [assigning,  setAssigning]  = useState(null)
+  const [filterYear, setFilterYear] = useState('')
+  const [filterProg, setFilterProg] = useState('')
+  const [search,     setSearch]     = useState('')
+  const [expanded,   setExpanded]   = useState(null)
+  const qc = useQueryClient()
+
+  const { data: yearsData }      = useQuery({ queryKey: ['years'],      queryFn: getYears })
+  const { data: programmesData } = useQuery({ queryKey: ['programmes'], queryFn: getProgrammes })
+  const { data: classesData, isLoading } = useQuery({
+    queryKey: ['classes', filterYear],
+    queryFn:  () => getClasses(filterYear || undefined),
+  })
+
+  // Load ALL teacher-class assignments once so we can display them per row
+  const { data: allAssignmentsData } = useQuery({
+    queryKey: ['teacher-classes-all'],
+    queryFn:  () => getTeacherClasses({}),
+  })
+  const allAssignments = allAssignmentsData?.data?.results || allAssignmentsData?.data || []
+
+  const years      = yearsData?.data?.results      || yearsData?.data      || []
+  const programmes = programmesData?.data?.results || programmesData?.data  || []
+  const classes    = classesData?.data?.results    || classesData?.data     || []
+
+  const deleteMutation = useMutation({
+    mutationFn: (id) => deleteClass(id),
+    onSuccess:  () => { qc.invalidateQueries({ queryKey: ['classes'] }); toast.success('Class deleted.') },
+    onError:    () => toast.error('Cannot delete — this class has enrolled students.'),
+  })
+
+  const filtered = classes.filter(c => {
+    const matchProg   = !filterProg || c.programme === parseInt(filterProg)
+    const matchSearch = !search || c.label?.toLowerCase().includes(search.toLowerCase())
+    return matchProg && matchSearch
+  })
+
+  const totalStudents = classes.reduce((sum, c) => sum + (c.student_count || 0), 0)
+
+  // Helper: get teachers assigned to a specific class
+  const getClassTeachers = (classId) =>
+    allAssignments.filter(a => a.class_def === classId)
+
+  return (
+    <div className="space-y-5">
+
+      {/* Stats */}
+      <div className="grid grid-cols-2 gap-4">
+        <div className="card-tight flex items-center gap-3">
+          <div className="w-10 h-10 rounded-lg bg-teal-500 flex items-center justify-center">
+            <BookOpen size={18} className="text-white" />
+          </div>
+          <div>
+            <div className="text-xl font-bold text-navy">{classes.length}</div>
+            <div className="text-xs text-slate-400">Total Classes</div>
+          </div>
+        </div>
+        <div className="card-tight flex items-center gap-3">
+          <div className="w-10 h-10 rounded-lg bg-indigo-500 flex items-center justify-center">
+            <Users size={18} className="text-white" />
+          </div>
+          <div>
+            <div className="text-xl font-bold text-navy">{totalStudents}</div>
+            <div className="text-xs text-slate-400">Students Enrolled</div>
+          </div>
+        </div>
+      </div>
+
+      {/* Filters + Table */}
+      <div className="card p-0 overflow-hidden">
+        <div className="p-4 border-b border-slate-100 flex flex-wrap items-center gap-3">
+          <select className="input max-w-[180px] py-1.5 text-sm"
+            value={filterYear} onChange={e => setFilterYear(e.target.value)}>
+            <option value="">All Academic Years</option>
+            {years.map(y => <option key={y.id} value={y.id}>{y.label}</option>)}
+          </select>
+
+          <select className="input max-w-[200px] py-1.5 text-sm"
+            value={filterProg} onChange={e => setFilterProg(e.target.value)}>
+            <option value="">All Programmes</option>
+            {programmes.map(p => <option key={p.id} value={p.id}>{p.code} — {p.name}</option>)}
+          </select>
+
+          <div className="relative">
+            <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input className="input pl-8 py-1.5 text-sm w-44"
+              placeholder="Search classes…"
+              value={search} onChange={e => setSearch(e.target.value)} />
+          </div>
+
+          <button onClick={() => setShowNew(true)} className="btn-primary ml-auto">
+            <Plus size={15} /> New Class
+          </button>
+        </div>
+
+        {isLoading ? (
+          <div className="p-8">
+            <div className="animate-pulse space-y-3">
+              {[1,2,3,4].map(i => <div key={i} className="h-12 bg-slate-100 rounded" />)}
+            </div>
+          </div>
+        ) : (
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Class</th>
+                <th>Academic Year</th>
+                <th>Programme</th>
+                <th>Level</th>
+                <th>Teachers</th>
+                <th>Students</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map(c => {
+                const classTeachers = getClassTeachers(c.id)
+                return (
+                  <>
+                    <tr key={c.id}
+                      className={clsx(expanded === c.id && 'bg-teal-50/40')}>
+                      <td>
+                        <span className="font-bold text-navy text-base">{c.label}</span>
+                      </td>
+                      <td>
+                        <span className="badge badge-slate text-xs">{c.year_label}</span>
+                      </td>
+                      <td className="text-slate-600">{c.programme_name}</td>
+                      <td><span className="badge badge-blue">{c.level_code}</span></td>
+
+                      {/* ── Teachers column ── */}
+                      <td>
+                        {classTeachers.length === 0 ? (
+                          <span className="text-xs text-amber-500 flex items-center gap-1">
+                            <AlertTriangle size={11} /> No teacher
+                          </span>
+                        ) : (
+                          <div className="flex flex-col gap-0.5">
+                            {classTeachers.map(a => (
+                              <span key={a.id} className="text-xs text-slate-600 flex items-center gap-1">
+                                <CheckCircle2 size={11} className="text-teal-500 flex-shrink-0" />
+                                {a.teacher_name}
+                                {a.is_class_teacher && (
+                                  <span className="text-gold text-xs">★</span>
+                                )}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </td>
+
+                      <td>
+                        <span className="flex items-center gap-1.5">
+                          <Users size={13} className="text-slate-300" />
+                          <span className="font-semibold">{c.student_count ?? 0}</span>
+                        </span>
+                      </td>
+                      <td>
+                        <div className="flex items-center gap-1.5">
+                          <button onClick={() => setAssigning(c)}
+                            className="btn-secondary btn-sm flex items-center gap-1">
+                            <UserCheck size={12} />
+                            {classTeachers.length === 0 ? 'Assign' : 'Manage'}
+                          </button>
+                          <button
+                            onClick={() => setExpanded(expanded === c.id ? null : c.id)}
+                            className="btn-secondary btn-sm">
+                            {expanded === c.id ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                          </button>
+                          {(c.student_count ?? 0) === 0 && (
+                            <button
+                              onClick={() => window.confirm(`Delete class ${c.label}?`) && deleteMutation.mutate(c.id)}
+                              className="btn-secondary btn-sm text-red-500 hover:bg-red-50">
+                              <Trash2 size={12} />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+
+                    {expanded === c.id && (
+                      <tr key={`exp-${c.id}`} className="bg-teal-50/30">
+                        <td colSpan={7} className="px-6 py-3">
+                          <div className="grid grid-cols-3 gap-4 text-xs">
+                            <div><span className="text-slate-400">Class ID:</span> <span className="font-semibold text-navy">{c.id}</span></div>
+                            <div><span className="text-slate-400">Programme:</span> <span className="font-semibold text-navy">{c.programme_name} ({c.programme_code})</span></div>
+                            <div><span className="text-slate-400">Level:</span> <span className="font-semibold text-navy">{c.level_code}</span></div>
+                            <div><span className="text-slate-400">Stream:</span> <span className="font-semibold text-navy">{c.stream}</span></div>
+                            <div><span className="text-slate-400">Academic Year:</span> <span className="font-semibold text-navy">{c.year_label}</span></div>
+                            <div><span className="text-slate-400">Students:</span> <span className="font-semibold text-navy">{c.student_count ?? 0}</span></div>
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </>
+                )
+              })}
+
+              {filtered.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="text-center py-16">
+                    <BookOpen size={36} className="mx-auto text-slate-200 mb-3" />
+                    <div className="font-semibold text-slate-400">No classes found</div>
+                    <p className="text-xs text-slate-300 mt-1">
+                      {search || filterYear || filterProg
+                        ? 'Try adjusting your filters.'
+                        : 'Create your first class to get started.'}
+                    </p>
+                    {!search && !filterYear && !filterProg && (
+                      <button onClick={() => setShowNew(true)} className="btn-primary mx-auto mt-4">
+                        <Plus size={15} /> New Class
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      {showNew   && <NewClassModal       onClose={() => setShowNew(false)} />}
+      {assigning && <AssignTeacherModal  classItem={assigning} onClose={() => { setAssigning(null); qc.invalidateQueries({ queryKey: ['teacher-classes-all'] }) }} />}
+    </div>
+  )
+}
   const [filterYear, setFilterYear] = useState('')
   const [filterProg, setFilterProg] = useState('')
   const [search,     setSearch]     = useState('')

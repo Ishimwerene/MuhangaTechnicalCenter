@@ -232,6 +232,7 @@ class TeacherClassViewSet(viewsets.ModelViewSet):
     queryset           = TeacherClass.objects.select_related('teacher__user', 'class_def').all()
     serializer_class   = TeacherClassSerializer
     permission_classes = [IsAdminOrDOS]
+    filterset_fields   = ['class_def', 'teacher']
 
     def perform_create(self, serializer):
         serializer.save(assigned_by=self.request.user)
