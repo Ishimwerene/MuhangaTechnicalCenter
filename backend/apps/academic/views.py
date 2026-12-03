@@ -145,13 +145,25 @@ class ClassDefinitionViewSet(viewsets.ModelViewSet):
     serializer_class   = ClassDefinitionSerializer
     permission_classes = [IsAdminOrDOS]
 
+    def get_permissions(self):
+        # Teachers can list/retrieve but not create/update/delete
+        if self.action in ('list', 'retrieve'):
+            return [IsTeacherOrAbove()]
+        return [IsAdminOrDOS()]
+
     def get_queryset(self):
         qs = ClassDefinition.objects.select_related(
             'academic_year', 'programme', 'level'
         ).all()
-        year_id = self.request.query_params.get('year_id')
+        year_id       = self.request.query_params.get('year_id')
+        programme_id  = self.request.query_params.get('programme_id')
+        level_id      = self.request.query_params.get('level_id')
         if year_id:
             qs = qs.filter(academic_year_id=year_id)
+        if programme_id:
+            qs = qs.filter(programme_id=programme_id)
+        if level_id:
+            qs = qs.filter(level_id=level_id)
         return qs
 
 

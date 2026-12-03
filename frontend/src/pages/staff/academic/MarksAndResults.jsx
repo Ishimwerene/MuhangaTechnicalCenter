@@ -330,15 +330,18 @@ export default function MarksAndResults() {
   })
   const programmes = progsData?.data || []
 
-  // Classes for selected programme + level
+  // Classes for selected programme + level — backend now filters correctly
   const { data: classesData, isLoading: loadingClasses } = useQuery({
     queryKey: ['classes-by-prog-level', selectedProg?.id, selectedLevel?.id],
-    queryFn:  () => getClasses(selectedProg?.id, selectedLevel?.id),
-    enabled:  !!(selectedProg && selectedLevel),
+    queryFn:  () => api.get('/academic/classes/', {
+      params: {
+        programme_id: selectedProg?.id,
+        level_id:     selectedLevel?.id,
+      },
+    }),
+    enabled: !!(selectedProg && selectedLevel),
   })
-  const classes = (classesData?.data?.results || classesData?.data || []).filter(
-    c => c.programme === selectedProg?.id && c.level === selectedLevel?.id
-  )
+  const classes = classesData?.data?.results || classesData?.data || []
 
   // ── If a class is selected, show results view ──
   if (selectedClass) {
