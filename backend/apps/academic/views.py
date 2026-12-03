@@ -160,22 +160,61 @@ class TeacherProfileViewSet(viewsets.ModelViewSet):
     serializer_class   = TeacherProfileSerializer
     permission_classes = [IsAdminOrDOS]
 
-    def create(self, request, *args, **kwargs):
+    @action(detail=False, methods=['post'], url_path='create-with-account')
+    def create_with_account(self, request):
         """
-        Accept POST with { user, employee_number, phone, specialisation }.
-        If a TeacherProfile already exists for that user, return it instead of erroring.
+        Single endpoint that creates a User account and TeacherProfile
+        in one atomic transaction.
+
+        Expected payload:
+        {
+            "full_name": "...",
+            "username": "...",
+            "email": "...",
+            "password": "...",
+            "employee_number": "",   // optional
+            "phone": "",             // optional
+            "specialisation": ""     // optional
+        }
         """
-        user_id = request.data.get('user')
-        if not user_id:
-            from rest_framework.exceptions import ValidationError
-            raise ValidationError({'user': 'This field is required.'})
+        from apps.users.models import User
+        from django.db import transaction
 
-        existing = TeacherProfile.objects.filter(user_id=user_id).first()
-        if existing:
-            serializer = self.get_serializer(existing)
-            return Response(serializer.data, status=status.HTTP_200_OK)
+        required = ['full_name', 'username', 'email', 'password']
+        errors = {}
+        for field in required:
+            if not request.data.get(field, '').strip():
+                errors[field] = [f'{field} is required.']
+        if errors:
+            return Response(errors, status=status.HTTP_400_BAD_REQUEST)
 
-        return super().create(request, *args, **kwargs)
+        try:
+            with transaction.atomic():
+                user = User.objects.create_user(
+                    username  = request.data['username'].strip(),
+                    email     = request.data['email'].strip(),
+                    password  = request.data['password'],
+                    full_name = request.data['full_name'].strip(),
+                    role      = User.TEACHER,
+                )
+                profile = TeacherProfile.objects.create(
+                    user            = user,
+                    employee_number = request.data.get('employee_number', ''),
+                    phone           = request.data.get('phone', ''),
+                    specialisation  = request.data.get('specialisation', ''),
+                )
+        except Exception as exc:
+            msg = str(exc)
+            if 'username' in msg.lower():
+                return Response({'username': ['This username is already taken.']},
+                                status=status.HTTP_400_BAD_REQUEST)
+            if 'email' in msg.lower():
+                return Response({'email': ['This email is already in use.']},
+                                status=status.HTTP_400_BAD_REQUEST)
+            return Response({'detail': msg}, status=status.HTTP_400_BAD_REQUEST)
+
+        serializer = self.get_serializer(profile)
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
 
 
 class TeacherClassViewSet(viewsets.ModelViewSet):
