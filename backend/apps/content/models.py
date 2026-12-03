@@ -44,3 +44,19 @@ class ContentItem(models.Model):
 
     def __str__(self):
         return f'[{self.type}] {self.title}'
+
+
+class GalleryImage(models.Model):
+    title      = models.CharField(max_length=255)
+    url        = models.URLField()
+    category   = models.CharField(max_length=50, default='Campus')
+    caption    = models.CharField(max_length=500, blank=True)
+    added_by   = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'gallery_image'
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return self.title

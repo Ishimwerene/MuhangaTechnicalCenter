@@ -32,6 +32,11 @@ import MarksEntry         from '@/pages/staff/academic/MarksEntry'
 import Teachers           from '@/pages/staff/admin/Teachers'
 import UserAccounts       from '@/pages/staff/admin/UserAccounts'
 
+// ── Communication & Website ───────────────────────────────────
+import SmsHistory         from '@/pages/staff/SmsHistory'
+import ContentManager     from '@/pages/staff/website/ContentManager'
+import GalleryManager     from '@/pages/staff/website/GalleryManager'
+
 function RequireAuth({ children }) {
   const user = useAuthStore(s => s.user)
   return user ? children : <Navigate to="/MTCstaff-login" replace />
@@ -68,6 +73,9 @@ export default function App() {
         <Route path="assessments/:id/marks" element={<MarksEntry />} />
         <Route path="teachers"              element={<Teachers />} />
         <Route path="users"                 element={<UserAccounts />} />
+        <Route path="sms"                   element={<SmsHistory />} />
+        <Route path="content"              element={<ContentManager />} />
+        <Route path="gallery-manager"      element={<GalleryManager />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />
