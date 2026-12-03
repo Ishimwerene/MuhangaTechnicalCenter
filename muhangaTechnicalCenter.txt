@@ -1,0 +1,438 @@
+MTC
+SCHOOL WEBSITE &\nACADEMIC MANAGEMENT SYSTEM
+Software Requirements and System Design Specification
+Prepared for Muhanga Technical Center (MTC)\nProposed stack: React.js • Python (Django REST Framework) • MySQL\nVersion 1.0  |  02 December 2026
+A connected platform for school information, academic management and parent communication
+ 
+Document control
+Item	Description
+Project name	MTC School Website and Academic Management System
+Institution	Muhanga Technical Center (MTC), Muhanga District, Southern Province, Rwanda
+Document purpose	Define the proposed website, user roles, functional requirements, workflows, data and technical design.
+Frontend	One React.js application serving both the public website and secure staff portal through separate routes.
+Backend	One Python backend (Django REST Framework recommended) providing APIs and enforcing authentication and permissions.
+Database	One MySQL database shared by the public content and academic management modules, with access controlled by the backend.
+Status	Version 1.1 update: single React frontend, one Python backend and one MySQL database; public and staff routes share the same domain.
+
+Important accuracy note
+Publicly available Rwanda education records identify Muhanga Technical Center (MTC) as a private, boarding Technical Secondary School (TSS) in Muhanga District. A previous school-related document identifies Nyamabuye Sector. The NESA/RTB accreditation records list a number of MTC trades and levels; these records may reflect different reporting years. The current official school address, cell/village, telephone, email, leadership names, founder, history, motto, vision and mission have not been confirmed from a current official MTC source. This document therefore marks those items for management confirmation instead of inventing them.
+Contents
+•	1. Project overview
+•	2. School profile and public website
+•	3. User roles and permissions
+•	4. Academic structure and class management
+•	5. Teacher workflow and marks management
+•	6. Parent SMS notification workflow
+•	7. Functional requirements
+•	8. Data model overview
+•	9. Interface and visual design
+•	10. Technical architecture
+•	11. Security, privacy and reliability
+•	12. Reports and audit trail
+•	13. Implementation phases
+•	14. Acceptance criteria
+•	15. Questions for MTC management
+•	16. References
+ 
+1. Project overview
+The project is a responsive public school website connected to a secure academic management portal. The public website presents trusted information about MTC to prospective students, parents, partners and the community. The private portal allows authorised staff to manage teachers, classes, student records, marks and parent notifications.
+1.1 Main objectives
+•	Present MTC professionally online and make school information easy to find.
+•	Allow authorised administrators to publish announcements, news, events, notices, galleries and school updates.
+•	Create teacher accounts and assign teachers to one or more classes.
+•	Organise classes by trade/programme, level and stream, for example SOD L3 A and SOD L3 B.
+•	Ensure teachers can access only the classes and students assigned to them, subject to their permissions.
+•	Record student marks out of 100, calculate class positions and review results before publication.
+•	Send a separate, personalised SMS to each student’s registered parent or guardian.
+•	Keep a reliable record of marks changes, approvals, SMS attempts and delivery status.
+1.2 Scope
+Included in the proposed system	Not assumed in the first release
+Public website and content management	Online fee payment or banking
+Teacher, class and student management	Full national examination integration
+Marks entry, ranking and result reports	Automatic WhatsApp messaging unless separately integrated
+Parent/guardian contacts and SMS	Learning Management System with online lessons
+Admin/DOS/teacher access control	Biometric attendance hardware
+
+2. School profile and public website
+2.1 Verified school profile draft
+Profile field	Information for initial website draft
+School name	Muhanga Technical Center (MTC) / Muhanga Technical Center TSS
+School type	Private Technical Secondary School (TSS), according to NESA records
+Province / District	Southern Province / Muhanga District
+Sector	Nyamabuye Sector (reported in prior school correspondence; confirm with management)
+Cell / Village / street address	Not independently confirmed; management must provide the exact official address
+Boarding status	Boarding, according to NESA accreditation listing
+Founder / proprietor	Not verified in reliable public records reviewed; do not publish a name until confirmed
+Head teacher / Director / DOS	Current names and titles must be supplied and approved by MTC
+Official phone / email / website	Confirm with school management before publication
+
+Official NESA accreditation information lists MTC as a private boarding TSS and records the following trades: Automobile Technology L3–L5; Food and Beverage Operations L3–L5; Building Construction L3–L5; Networking and Internet Technologies L3–L5; Software Development L3–L5; Culinary Arts L1; Masonry L1; and Hairdressing L1. The final live website must use the current programme list approved by MTC, because programme availability can change.
+2.2 Public website pages
+Page / section	What visitors can see
+Home	Hero banner, school introduction, key facts, featured programmes, latest announcements, news and contact call-to-action.
+About MTC	School background, history, vision, mission, values, leadership and facilities. Only approved facts are published.
+Programmes / Courses	Trades, levels, programme descriptions, entry information and practical learning areas.
+Admissions	Admission requirements, application steps, important dates, downloadable forms and enquiry details.
+News	Articles, school achievements, competitions, visits, projects and student activities.
+Announcements	Official notices, examination updates, deadlines, meetings and urgent messages.
+Events / School life	Calendar, sports, clubs, ceremonies, workshops, practical activities and approved photo galleries.
+Gallery	School buildings, workshops, laboratories, events and student activities, with photo consent.
+Leadership / Staff	Approved leadership profiles and selected staff profiles, if the school wishes to publish them.
+Contact us	Official address, phone, email, map, contact form and office hours.
+Support / Help	Frequently asked questions, support request form and school contact channels.
+
+2.3 Admin content publishing
+•	Create, edit, preview, publish, unpublish and archive news and announcements.
+•	Add title, body, category, cover image, author, publication date and optional expiry date.
+•	Mark an announcement as important or urgent.
+•	Schedule publication for a future date if enabled.
+•	Manage events, gallery images, contact details, downloadable files and homepage banners.
+•	Keep a record of who created or changed public content.
+3. User roles and permissions
+Role	Main permissions
+System Administrator	Full system configuration, user management, roles, security settings, backups and audit logs.
+School Administrator	Manage school profile, public content, teachers, students, programmes, classes and parent records according to delegated rights.
+Director of Studies (DOS)	Oversee academic structure, class/teacher assignments, marks review, result approval and academic reports.
+Teacher	View only assigned classes and their students; enter and update marks within permitted periods; preview results and request/send parent notifications when authorised.
+Parent / Guardian	Optional future portal: view only linked child’s approved results, notices and contact details. SMS remains available without a parent login.
+
+3.1 Access control rules
+•	Every staff member has an individual account; shared teacher accounts are not allowed.
+•	A teacher sees only classes assigned to that teacher. A teacher assigned to two classes sees both in a class list.
+•	A teacher must not access another teacher’s class by changing a URL or API request. The backend must enforce permissions.
+•	Only authorised roles can create classes, assign teachers, edit student-parent links or approve results.
+•	Sensitive actions require authentication and are recorded in an audit log.
+4. Academic structure and class management
+The system should store the academic structure in separate records rather than treating a class name as plain text. This makes it possible to manage different trades, levels, streams and academic years.
+4.1 Proposed class naming
+Programme / trade	Level	Stream examples
+Software Development (SOD)	L3	SOD L3 A, SOD L3 B
+Software Development (SOD)	L4	SOD L4 A, SOD L4 B
+Software Development (SOD)	L5	SOD L5 A, SOD L5 B
+Other MTC programmes	L1–L5 as approved	For example, Networking L4 A
+
+The examples above explain the structure; they do not claim that every stream currently exists. The administrator creates only the classes that MTC actually operates in the selected academic year.
+4.2 Class creation and assignment process
+1.	Administrator creates or selects the academic year.
+2.	Administrator selects a programme/trade, level and stream letter (A, B, C, etc.).
+3.	System generates or validates the class label, such as SOD L4 A.
+4.	Administrator assigns one or more teachers to the class and may identify a class teacher.
+5.	Administrator enrols students in the class and links each student to a parent or guardian.
+6.	The system checks for duplicate class names and conflicting assignments.
+4.3 Student records
+A student profile should include a unique student number, full name, gender if required for school administration, programme, level, stream, academic year, status and parent/guardian relationship. Collect only personal data the school needs. A student may have more than one parent/guardian contact, with one marked as the primary contact.
+5. Teacher workflow and marks management
+5.1 Teacher dashboard
+After login, the teacher sees a dashboard with a list of assigned classes. Each class card shows the class name, programme, level, academic year and student count. The teacher selects a class to open its student list.
+5.2 Marks entry
+7.	Teacher opens an assigned class.
+8.	Teacher selects the assessment/exam period and the relevant subject or result category.
+9.	The system displays the students enrolled in that class.
+10.	Teacher enters each student’s mark as a number from 0 to 100.
+11.	The system validates that marks are numeric and within the allowed range; blank marks are not silently treated as zero.
+12.	Teacher saves a draft and checks the entries.
+13.	The system calculates percentage and class position using the approved ranking rules.
+14.	Teacher previews the class results before submitting them for approval or publication.
+5.3 Ranking rules
+For a single assessment scored out of 100, the system sorts marks from highest to lowest. Example: Ishimwe Rene – 95%; Manzi Regis – 89%. Students with equal marks should receive the same rank (competition ranking, such as 1, 2, 2, 4) unless MTC chooses another policy. The system should not invent tie-breakers. A position is calculated within the selected class and assessment, not across the whole school unless a separate school-wide ranking is explicitly requested.
+5.4 Results table example
+Position	Student name	Mark / 100	Percentage
+1	Ishimwe Rene	95	95%
+2	Manzi Regis	89	89%
+3	Example student	82	82%
+
+The names and marks above are illustrative examples only.
+6. Parent SMS notification workflow
+6.1 Preview before sending
+The teacher selects “Send marks message to parents”. Before any SMS is sent, the system opens a confirmation page or modal showing the assessment, class, student, parent phone number and exact message for every recipient. The teacher reviews the messages and confirms the send action. This reduces the risk of sending an incorrect result.
+6.2 Example personalised SMS in Kinyarwanda
+Muraho neza mubyeyi wa {STUDENT_NAME}. Umwana wanyu {STUDENT_NAME}, wiga mu {CLASS_NAME}, yagize {MARK}% aba ku mwanya wa {POSITION} muri iri suzuma. Ku bindi bisobanuro mwahamagara kuri {SCHOOL_PHONE} cyangwa mukatwandikira kuri {SCHOOL_EMAIL}. Murakoze cyane.
+The system replaces each placeholder using that student’s own record. Each parent receives an individual SMS for their linked child; the system must never send one shared message containing all students’ names or marks.
+6.3 SMS sending steps
+15.	Load all students in the selected class who have a valid parent/guardian contact and an approved result.
+16.	Generate one message per student-parent relationship.
+17.	Show a recipient-by-recipient preview, including masked phone number and exact message text.
+18.	Teacher or authorised staff confirms the send operation.
+19.	Backend sends messages through a configured SMS provider API.
+20.	Store provider message ID, send time, recipient, message template/version and status.
+21.	Show sent, failed, pending or delivered status where the SMS provider supports delivery receipts.
+22.	Allow authorised staff to retry failed messages without resending successful ones.
+6.4 SMS safeguards
+•	Use the school’s verified phone number and email in the message; do not hard-code sample contact details.
+•	Validate phone numbers and store them in a consistent international format, such as +2507XXXXXXXX.
+•	Restrict who can send bulk class messages.
+•	Keep a confirmation step and a send summary before sending.
+•	Consider SMS length and provider charging rules; long messages may be split and charged as multiple SMS parts.
+•	Obtain and record the school’s lawful basis/required permissions for parent communication and provide a process to correct wrong numbers.
+7. Functional requirements
+ID	Requirement
+FR-01	The public website shall display approved school information and be responsive on phones, tablets and computers.
+FR-02	Authorised content managers shall create, edit, publish, schedule, unpublish and archive announcements and news.
+FR-03	The system shall support events, galleries, downloadable files, contact details and support enquiries.
+FR-04	Administrators shall create, deactivate and manage teacher accounts.
+FR-05	Administrators shall create programmes, levels, academic years, streams and classes.
+FR-06	Administrators/DOS shall assign teachers to one or more classes.
+FR-07	Teachers shall see only the classes assigned to them and students enrolled in those classes.
+FR-08	Authorised staff shall register students and link one or more parent/guardian contacts.
+FR-09	Teachers shall enter and save marks from 0 to 100 for a selected assessment.
+FR-10	The system shall sort results by mark and calculate positions using the approved tie policy.
+FR-11	The system shall show a full SMS preview before sending parent notifications.
+FR-12	The system shall send a separate personalised SMS to each linked parent/guardian contact.
+FR-13	The system shall store SMS status and provide a send history.
+FR-14	The system shall provide class result reports, student result history and export options for authorised users.
+FR-15	The system shall record important actions in an audit log.
+
+8. Data model overview
+The following entities are a starting point for database design. Exact fields and relationships will be finalised during detailed design.
+Entity	Purpose / key relationships
+User	Login identity, password hash, role, account status and last login.
+Role / Permission	Defines allowed actions for system administrator, school administrator, DOS and teacher.
+TeacherProfile	Teacher details linked to a user account.
+AcademicYear	Academic year and its active status.
+Programme	Trade or department, such as Software Development.
+Level	Level code, such as L3, L4 or L5.
+Class / Stream	Programme + level + stream + academic year; e.g. SOD L4 A.
+TeacherClass	Many-to-many assignment between teachers and classes.
+Student	Student identity and current enrolment status.
+Enrolment	Links a student to a class for a specific academic year.
+ParentGuardian	Parent/guardian name and contact information.
+StudentGuardian	Links students to parent/guardian records and marks primary contact.
+Assessment	Assessment name, subject, date, maximum mark and publication status.
+Mark	Student, assessment, mark value, entered by, timestamps and approval status.
+Announcement / News / Event	Public content, author, publication status and dates.
+SMSTemplate	Approved message format and language.
+SMSLog	Recipient, message, provider reference, status, timestamps and related result.
+AuditLog	Actor, action, affected record, timestamp and relevant change details.
+
+9. Interface and visual design
+The interface should feel modern, trustworthy and appropriate for a technical school. Use a consistent design system across the public website and private dashboards.
+Design element	Recommendation
+Primary colour	Deep navy blue (#12304A) for trust, navigation and headings.
+Secondary colour	Teal (#087E8B) for actions, links and highlights.
+Accent colour	Warm gold (#D9A441) for selected highlights and school achievement accents.
+Background	White and very light blue-grey (#F3F6F8) for clean reading.
+Typography	A clear sans-serif font such as Inter or Aptos; strong heading hierarchy.
+Public homepage	Large school hero image, clear navigation, programme cards, news and announcement highlights.
+Admin dashboard	Sidebar navigation, top bar, summary cards, tables, filters and clear status labels.
+Teacher dashboard	Assigned class cards first; class roster and marks entry should take few clicks.
+Mobile layout	Responsive menus, readable tables or card-based student lists and touch-friendly controls.
+
+9.1 Suggested navigation
+Public: Home | About | Programmes | Admissions | News & Announcements | School Life | Gallery | Contact | Support
+Admin: Dashboard | Website Content | Teachers | Programmes | Classes | Students | Parents | Assessments & Marks | SMS History | Reports | Users & Roles | Settings
+Teacher: Dashboard | My Classes | Student Lists | Enter Marks | Results Preview | Parent Messages | My Profile
+10. Technical architecture
+10.1 Recommended stack
+Layer	Technology	Responsibility
+Frontend	One React.js application serving both the public website and secure staff portal through separate routes.	Public website, admin portal and teacher dashboard.
+Backend API	Python + Django REST Framework	Authentication, business rules, permissions, validation and API endpoints.
+Database	One MySQL database shared by the public content and academic management modules, with access controlled by the backend.	Store users, classes, students, marks, content, parent contacts and logs.
+API format	REST / JSON	Connect React frontend to Python backend.
+SMS integration	Approved Rwanda SMS gateway with API	Send personalised parent notifications and receive delivery status if supported.
+Hosting	Secure Linux VPS or reputable cloud hosting	Run frontend, API, database and background jobs.
+Web server	Nginx + HTTPS	Serve the frontend and securely route API requests.
+
+Django REST Framework is recommended because this system has multiple user roles, structured records, permissions and administrative workflows. Flask is also possible, but Django provides more built-in support for authentication, administration and data modelling.
+10.2 High-level request flow
+Step	Flow
+1	User opens the React website or dashboard.
+2	React sends an HTTPS request to the Python REST API.
+3	Backend authenticates the user and checks role/class permissions.
+4	Backend reads or updates the relevant MySQL records.
+5	Backend returns validated data to React as JSON.
+6	For SMS, backend queues approved messages and communicates with the SMS gateway.
+
+10.3 Background processing
+Bulk SMS should be processed using a background task queue rather than keeping the teacher’s browser waiting. The system should prevent accidental duplicate sends by assigning a unique send-batch identifier and tracking each recipient message.
+11. Security, privacy and reliability
+•	Use HTTPS for all public and staff access.
+•	Store passwords using a secure password-hashing method; never store plain-text passwords.
+•	Use role-based access control and enforce class-level access in the backend API.
+•	Use secure session/token handling, login rate limits and account lockout protections where appropriate.
+•	Validate all input on the backend, including marks, phone numbers, uploads and content.
+•	Protect student and parent personal information; show it only to authorised users.
+•	Use database backups and test restoration regularly.
+•	Keep audit records for marks changes, class assignments, account changes and SMS sending.
+•	Restrict file uploads by file type and size; scan uploaded files where possible.
+•	Use environment variables or a secret manager for database credentials and SMS API keys.
+•	Define retention and deletion rules for student data and SMS logs in line with applicable Rwandan requirements and school policy.
+•	Obtain appropriate approval and consent/notice for publishing student photographs and personal information.
+12. Reports and audit trail
+•	Class mark sheet by assessment and subject.
+•	Student result history across assessment periods.
+•	Class ranking report with tie policy applied.
+•	Teacher-to-class assignment report.
+•	Student enrolment list by programme, level, stream and academic year.
+•	Parent contact completeness report (for example, missing or invalid numbers).
+•	SMS summary: queued, sent, delivered where available, failed and retried.
+•	Audit report showing who entered, edited, approved or published marks and when.
+13. Implementation phases
+Phase	Main work	Expected output
+1. Requirements confirmation	Confirm school profile, current programmes, class rules, user roles, grading and SMS policy.	Approved requirements and content checklist.
+2. UI/UX design	Design public pages, admin dashboard, teacher dashboard and mobile layouts.	Approved page designs and navigation.
+3. Backend foundation	Set up Django REST API, MySQL, authentication, roles and audit logging.	Secure backend foundation.
+4. Public website	Build homepage, about, programmes, admissions, news, announcements, events, gallery and contact pages.	Working public website and content manager.
+5. Academic management	Build teacher accounts, classes, assignments, student enrolment and guardian links.	Working academic records and access rules.
+6. Marks and results	Build assessment setup, marks entry, validation, ranking and approval.	Working results workflow.
+7. SMS integration	Connect provider, create Kinyarwanda template, preview, send, log and retry.	Tested parent notification workflow.
+8. Testing and deployment	Security, permissions, mobile, backup, SMS and user acceptance tests.	Production-ready release and handover.
+
+14. Acceptance criteria
+•	An administrator can create a class such as SOD L4 A and assign a teacher.
+•	A teacher assigned to SOD L4 A can see that class and its enrolled students, but cannot access an unassigned class through the interface or API.
+•	A teacher assigned to two classes sees both classes in the teacher dashboard.
+•	A teacher can enter marks from 0 to 100; invalid values are rejected.
+•	Results are sorted from highest to lowest and tied marks follow the school-approved ranking policy.
+•	Before sending, the teacher can inspect the exact SMS and recipient phone number for each student.
+•	Each linked parent receives only the message for their own child.
+•	The system records the SMS send outcome and prevents accidental duplicate sends.
+•	An authorised administrator can publish an announcement and see it on the public website.
+•	The website and dashboards work on common mobile and desktop screen sizes.
+15. Questions for MTC management
+These details must be confirmed before the public website is populated and before final database rules are fixed.
+Information to confirm	Why it is needed
+Official school logo, colours and approved photographs	Branding and website appearance.
+Exact official address: sector, cell, village and directions	Accurate contact page and map.
+Official phone numbers, email and social media pages	Contact page and SMS message footer.
+Founder/proprietor, establishment year and school history	Accurate About page; do not guess these details.
+Current head teacher, DOS and other leadership names/titles	Leadership page and approval responsibilities.
+Current programmes/trades and levels offered in 2026/2027	Accurate course information and class setup.
+Actual class naming and stream rules	Class creation and teacher assignment.
+Who enters, checks and approves marks?	Academic workflow and permissions.
+Are marks per subject, per module, per exam or a single overall score?	Correct assessment and ranking design.
+Ranking policy for tied marks and absent students	Fair and consistent results.
+Can a student have multiple guardians? Who receives SMS?	Correct recipient selection.
+Preferred SMS provider, sender ID and budget	Integration, delivery and operating cost.
+Should parents later have a secure login portal?	Future development scope.
+
+16. References and source notes
+The following public sources were used to check the school’s reported classification and programme information. Official school management confirmation takes priority over older or third-party directory information.
+•	NESA, List of Accredited Schools Operating in Rwanda, October 2024 – Muhanga District entry for Muhanga Technical Center (MTC) TSS. https://www.nesa.gov.rw/fileadmin/user_upload/NESA/Announcements/2024__List_of_Accredited_schools_operating_in_Rwanda_October_2024/MUHANGA__ACCREDITED_LIST_SCHOOLS_OCTOBER_2024.pdf
+•	NESA, TVET Quality Audit Report 2022–2023 – Muhanga District section, MTC entry. https://www.nesa.gov.rw/fileadmin/user_upload/NESA/Ressources/Reports/TVET_Quality_Audit_Report_2022-_2023.pdf
+•	RTB, List of TSSs with their re-accredited trades – Muhanga District section. https://www.rtb.gov.rw/fileadmin/user_upload/RTB/Publications/LIST_OF_TSSs_WITH_THEIR_REACREDITED_TRADES.pdf
+•	Third-party school profile listing (used only as supplementary, unverified contact/location information): https://mutesa24.blogspot.com/2026/05/muhanga-technical-center-tvet-school.html
+17. Confirmed deployment and URL structure
+The agreed architecture uses one React.js frontend application, one Python backend API and one MySQL database. The public website and staff portal are parts of the same system and use the same domain. They are separated by application routes and strict backend permissions, not by separate databases.
+17.1 Public and staff URLs
+URL path	Purpose / access
+/	Public homepage; open to all visitors.
+/about	Public school information.
+/programmes	Public list of courses and levels.
+/news	Public school news.
+/announcements	Public announcements and notices.
+/contact	Public contact information and enquiry form.
+/MTCstaff-login	Staff login page; login required to enter the staff portal.
+/staff/dashboard	Protected staff dashboard.
+/staff/teachers	Protected teacher account management; authorised administrators only.
+/staff/classes	Protected class and teacher assignment management.
+/staff/students	Protected student records.
+/staff/marks	Protected marks entry and results.
+/staff/parent-messages	Protected parent SMS preview, sending and history.
+17.2 How the shared application works
+A visitor opening the domain root (/) sees the public school website without needing an account.
+A staff member opening /MTCstaff-login sees the staff sign-in page.
+After successful login, the backend identifies the user's role and returns only the data and actions allowed for that role.
+The React application displays the correct dashboard and navigation for the logged-in role.
+A teacher sees only the classes assigned to that teacher. The Python backend checks this on every protected API request; hiding links in React is not sufficient security.
+The public website and staff portal use the same backend services and MySQL database, but public API responses must never expose private student, parent, marks or staff-account data.
+17.3 Security requirements for the staff route
+The /MTCstaff-login route is an entry point, not a security boundary. Every staff page and API endpoint must require a valid authenticated session or token.
+Unauthenticated users who try to open a protected /staff page must be redirected to the staff login page.
+The backend must enforce role permissions and class-level access even if a user manually changes a URL or sends an API request outside the React interface.
+Use HTTPS for the entire domain, secure cookies or appropriately protected tokens, password hashing, login rate limiting and audit logging.
+Do not put passwords, SMS provider keys, database credentials or other secrets in React code.
+17.4 Architecture summary
+Layer	Agreed implementation	Notes
+Frontend	One React.js application	Public pages and protected staff pages are separated by routes.
+Backend	One Python API (Django REST Framework recommended)	Single source of business rules, authentication and authorisation.
+Database	One MySQL database	Shared system data with strict backend access controls.
+Domain	www.muhanga.com	Public site at /; staff login at /MTCstaff-login.
+Staff portal	www.muhanga.com/staff/...	Protected routes available only to authorised users.
+Implementation note: React Router can manage frontend routes. Nginx or the hosting platform should be configured to serve the React application for valid frontend paths, while routing API requests (for example, /api/...) to the Python backend. The backend API should use a distinct prefix such as /api/ and must not rely on frontend route protection.
+Conclusion
+The proposed MTC platform will bring the school’s public communication and selected academic administration processes into one connected system. The most important design principle is controlled access: each teacher should work only with assigned classes, each parent should receive only their own child’s result, and no result notification should be sent before the teacher has reviewed and confirmed the preview. The next step is to confirm the school facts and academic policies with MTC, then move to database design and interface development.
+Version 1.1 change: Confirmed single-domain deployment with one React frontend, one Python backend and one MySQL database.
+Version 1.2 change: Added Academic Year lifecycle (open/close/archive), automatic class and stream copying to new academic years, and student promotion workflow.
+
+18. Academic Year Lifecycle and Student Promotion
+18.1 Academic year as the first step in class creation
+Before an administrator can create or manage any class, the system requires an active academic year to be selected or created. No class, enrolment or assessment may exist without being linked to an academic year.
+An academic year record contains:
+  - Year label, for example "2026/2027".
+  - Start date and end date.
+  - Status: Open (active, current) or Closed (archived).
+  - Created by and closed by (audit fields).
+  - Close date and closing remarks.
+Only one academic year can be Open at any time. The system must prevent creating a second Open year while one is already open.
+
+18.2 Closing an academic year
+An authorised administrator (System Administrator or School Administrator) can close the current academic year. Before closing, the system warns the administrator that:
+  - No new marks can be entered for a closed year.
+  - No new enrolments can be added to a closed year.
+  - All existing data for the year (classes, students, marks, results, SMS logs) is permanently preserved and viewable.
+The administrator must confirm closure by typing the year label or clicking a confirmation button. Accidental closure must be hard to do.
+Once closed, a year moves to Closed/Archived status. It cannot be re-opened to prevent marks tampering. All historical data remains readable by authorised users through a "Past Academic Years" view.
+
+18.3 Viewing archived academic year data
+Authorised staff (administrators, DOS) can browse any closed academic year. They can view:
+  - All classes and streams that existed in that year.
+  - All student enrolments, marks and results for that year.
+  - All SMS send logs for that year.
+  - All audit trail entries for that year.
+Archived data is read-only. No edits, new marks or new SMS sends are allowed for a closed year.
+
+18.4 Creating a new academic year with automatic class copy
+When an administrator creates a new academic year, the system offers two options:
+  Option A – Start from scratch: The new year is created empty. The administrator manually adds programmes, levels, streams and classes.
+  Option B – Copy from previous year (recommended): The system automatically copies all of the following from the most recent closed or current year into the new year:
+    - All programmes (e.g. Software Development, Networking and Internet Technologies, Building Construction).
+    - All levels for each programme (e.g. L3, L4, L5).
+    - All streams/subclasses for each programme+level combination (e.g. SOD L3 A, SOD L3 B, SOD L4 A).
+    - All subject or assessment category definitions linked to each class.
+  What is NOT copied automatically:
+    - Student enrolments (students must be re-enrolled or promoted — see section 18.5).
+    - Teacher-to-class assignments (must be re-assigned for the new year, because staff may change).
+    - Marks, results and SMS logs (these stay with the year they belong to).
+  After copying, the administrator can add new classes, rename or remove copied classes, and adjust the structure before the year is opened for enrolment.
+
+18.5 Student promotion workflow
+Student promotion is the process of moving students from their current class to the next level within the same programme for the new academic year.
+Promotion rules:
+  - A student is promoted from one level to the next level within the same programme. For example, a student in SOD L4 A can be promoted to SOD L5 A (or SOD L5 B, as the administrator chooses).
+  - Promotion creates a new Enrolment record in the new academic year. The student's original enrolment in the previous year is preserved unchanged.
+  - A student at the highest available level for their programme (for example, SOD L5) cannot be automatically promoted further. The administrator marks them as "Completed" or "Graduated" instead.
+  - Students who fail or whose status is not ready for promotion are not promoted automatically; the administrator must explicitly include or exclude each student.
+Promotion steps (administrator workflow):
+  1. Administrator opens the promotion screen for the new academic year.
+  2. Administrator selects the programme and source level (e.g. SOD L4).
+  3. The system lists all students currently enrolled in that programme and level in the previous/closing year.
+  4. For each student the system shows: student name, student number, current class (e.g. SOD L4 A), latest overall result if available, and a checkbox to include in promotion.
+  5. The administrator selects the destination level and destination stream (e.g. SOD L5 A or SOD L5 B) for the promoted group, with the option to assign individual students to different streams.
+  6. Administrator reviews and confirms the promotion list.
+  7. The system creates Enrolment records for the selected students in the destination class for the new academic year.
+  8. The system logs the promotion action in the audit trail: who promoted, source class, destination class, date and list of promoted students.
+  9. Students not selected remain unenrolled in the new year until manually enrolled.
+Promotion does not transfer marks. Each academic year's marks belong to that year only.
+
+18.6 New functional requirements added (version 1.2)
+ID     Requirement
+FR-16  The system shall require an active academic year before any class, enrolment or assessment can be created.
+FR-17  Only one academic year may have Open status at a time; the system shall prevent creating a second Open year.
+FR-18  Authorised administrators shall be able to close an academic year after a mandatory confirmation step.
+FR-19  A closed academic year shall be permanently read-only; it cannot be re-opened.
+FR-20  Authorised staff shall be able to view all classes, enrolments, marks, results and SMS logs for any closed academic year.
+FR-21  When creating a new academic year, the system shall offer an option to automatically copy all programmes, levels and streams from a selected prior year.
+FR-22  Teacher-to-class assignments and student enrolments shall not be copied automatically to a new academic year; they must be assigned or promoted explicitly.
+FR-23  Authorised administrators shall be able to run a student promotion process to move students from one level to the next level within the same programme for a new academic year.
+FR-24  The promotion screen shall list each eligible student with their current class and latest result, with individual checkboxes to include or exclude each student from promotion.
+FR-25  The system shall allow the administrator to assign promoted students to a specific stream in the destination level (e.g. SOD L5 A or SOD L5 B).
+FR-26  Promotion actions shall be recorded in the audit log with the promoting user, source class, destination class, timestamp and the full list of promoted students.
+FR-27  A student at the final level of their programme shall be marked as Completed or Graduated rather than promoted to a non-existent next level.
+
+18.7 Data model additions (version 1.2)
+Entity               Addition / change
+AcademicYear         Add: status (Open / Closed), close_date, closed_by, closing_remarks.
+Enrolment            Add: promoted_from (nullable FK to previous Enrolment record), promotion_batch (FK to PromotionLog).
+PromotionLog         New entity: id, academic_year (new), promoted_by (user), source_programme, source_level, destination_programme, destination_level, timestamp, notes.
+PromotionLogEntry    New entity: id, promotion_log (FK), student (FK), source_enrolment (FK), destination_enrolment (FK), included (boolean).
+ClassCopyLog         New entity: id, source_year (FK), destination_year (FK), copied_by (user), timestamp, copy_summary (JSON or text list of copied classes).

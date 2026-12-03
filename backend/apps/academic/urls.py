@@ -1,0 +1,25 @@
+from rest_framework.routers import DefaultRouter
+from .views import (
+    AcademicYearViewSet, ProgrammeViewSet, LevelViewSet,
+    ClassDefinitionViewSet,
+    TeacherProfileViewSet, TeacherClassViewSet,
+    StudentViewSet, ParentGuardianViewSet, EnrolmentViewSet,
+    PromotionViewSet,
+    AssessmentViewSet, MarkViewSet,
+)
+
+router = DefaultRouter()
+router.register('years',         AcademicYearViewSet,    basename='academic-year')
+router.register('programmes',    ProgrammeViewSet,       basename='programme')
+router.register('levels',        LevelViewSet,           basename='level')
+router.register('classes',       ClassDefinitionViewSet, basename='class')
+router.register('teachers',      TeacherProfileViewSet,  basename='teacher')
+router.register('teacher-classes', TeacherClassViewSet,  basename='teacher-class')
+router.register('students',      StudentViewSet,         basename='student')
+router.register('guardians',     ParentGuardianViewSet,  basename='guardian')
+router.register('enrolments',    EnrolmentViewSet,       basename='enrolment')
+router.register('promotions',    PromotionViewSet,       basename='promotion')
+router.register('assessments',   AssessmentViewSet,      basename='assessment')
+router.register('marks',         MarkViewSet,            basename='mark')
+
+urlpatterns = router.urls

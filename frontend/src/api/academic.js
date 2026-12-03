@@ -1,0 +1,48 @@
+import api from './client'
+
+// ── Academic Years ──────────────────────────────────────────
+export const getYears        = ()         => api.get('/academic/years/')
+export const createYear      = (data)     => api.post('/academic/years/', data)
+export const closeYear       = (id, data) => api.post(`/academic/years/${id}/close/`, data)
+export const copyClasses     = (id, data) => api.post(`/academic/years/${id}/copy-classes/`, data)
+export const getEligibleStudents = (yearId, programmeId, levelId) =>
+  api.get(`/academic/years/${yearId}/eligible-students/`, {
+    params: { programme_id: programmeId, level_id: levelId },
+  })
+
+// ── Programmes & Levels ─────────────────────────────────────
+export const getProgrammes   = ()     => api.get('/academic/programmes/')
+export const getLevels       = ()     => api.get('/academic/levels/')
+
+// ── Classes ─────────────────────────────────────────────────
+export const getClasses      = (yearId) => api.get('/academic/classes/', { params: { year_id: yearId } })
+export const createClass     = (data)   => api.post('/academic/classes/', data)
+export const updateClass     = (id, d)  => api.patch(`/academic/classes/${id}/`, d)
+export const deleteClass     = (id)     => api.delete(`/academic/classes/${id}/`)
+
+// ── Teacher assignments ──────────────────────────────────────
+export const getTeachers        = ()     => api.get('/academic/teachers/')
+export const assignTeacher      = (data) => api.post('/academic/teacher-classes/', data)
+export const removeAssignment   = (id)   => api.delete(`/academic/teacher-classes/${id}/`)
+
+// ── Students ────────────────────────────────────────────────
+export const getStudents     = (params) => api.get('/academic/students/', { params })
+export const getStudent      = (id)     => api.get(`/academic/students/${id}/`)
+export const createStudent   = (data)   => api.post('/academic/students/', data)
+export const updateStudent   = (id, d)  => api.patch(`/academic/students/${id}/`, d)
+
+// ── Enrolments ───────────────────────────────────────────────
+export const getEnrolments   = (params) => api.get('/academic/enrolments/', { params })
+export const enrolStudent    = (data)   => api.post('/academic/enrolments/', data)
+
+// ── Promotions ───────────────────────────────────────────────
+export const getPromotions   = ()     => api.get('/academic/promotions/')
+export const runPromotion    = (data) => api.post('/academic/promotions/run/', data)
+
+// ── Assessments & Marks ──────────────────────────────────────
+export const getAssessments        = (classId)      => api.get('/academic/assessments/', { params: { class_id: classId } })
+export const createAssessment      = (data)          => api.post('/academic/assessments/', data)
+export const getMarks              = (assessmentId)  => api.get('/academic/marks/', { params: { assessment_id: assessmentId } })
+export const saveMark              = (data)          => api.post('/academic/marks/', data)
+export const updateMark            = (id, data)      => api.patch(`/academic/marks/${id}/`, data)
+export const recalculatePositions  = (assessmentId)  => api.post('/academic/marks/recalculate-positions/', { assessment_id: assessmentId })
