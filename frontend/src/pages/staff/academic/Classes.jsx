@@ -849,6 +849,8 @@ function AssignTeacherModal({ classItem, onClose }) {
         </div>
       </div>
     </div>
+  )
+}
 
 // ═══════════════════════════════════════════════════════════════
 //  CLASSES TAB
