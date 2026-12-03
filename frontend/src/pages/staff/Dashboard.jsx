@@ -64,18 +64,21 @@ export default function Dashboard() {
   const { data: yearsData,    isLoading: loadingYears }    = useQuery({ queryKey: ['years'],    queryFn: getYears })
   const { data: teachersData, isLoading: loadingTeachers } = useQuery({ queryKey: ['teachers'], queryFn: getTeachers, enabled: isAdminOrDOS })
   const { data: studentsData, isLoading: loadingStudents } = useQuery({ queryKey: ['students'], queryFn: () => getStudents({}) })
-
-  const years       = yearsData?.data?.results    || yearsData?.data    || []
-  const openYear    = years.find(y => y.status === 'open')
-  const teachers    = teachersData?.data?.results || teachersData?.data || []
-  const students    = studentsData?.data?.results || studentsData?.data || []
-
-  const { data: classesData, isLoading: loadingClasses } = useQuery({
-    queryKey: ['classes', openYear?.id],
-    queryFn:  () => getClasses(openYear?.id),
-    enabled:  !!openYear,
+  // Load ALL classes regardless of open year (for stats)
+  const { data: allClassesData, isLoading: loadingClasses } = useQuery({
+    queryKey: ['classes-all'],
+    queryFn:  () => getClasses(undefined),
   })
-  const classes = classesData?.data?.results || classesData?.data || []
+
+  const years    = yearsData?.data?.results       || yearsData?.data       || []
+  const openYear = years.find(y => y.status === 'open')
+  const teachers = teachersData?.data?.results    || teachersData?.data    || []
+  const students = studentsData?.data?.results    || studentsData?.data    || []
+  const classes  = allClassesData?.data?.results  || allClassesData?.data  || []
+  // Filter to open year classes for display, fall back to all
+  const activeClasses = openYear
+    ? classes.filter(c => c.year_label === openYear.label || c.academic_year === openYear.id)
+    : classes
 
   const hour = new Date().getHours()
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
@@ -121,10 +124,10 @@ export default function Dashboard() {
 
       {/* ── Stats ── */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard icon={CalendarDays} label="Academic Years"  value={years.length}    color="bg-navy"         to="/staff/academic-years"  loading={loadingYears} />
-        <StatCard icon={BookOpen}     label="Active Classes"  value={classes.length}  color="bg-teal-500"     to="/staff/classes"          loading={loadingClasses} />
-        <StatCard icon={Users}        label="Total Students"  value={students.length} color="bg-indigo-500"   to="/staff/students"         loading={loadingStudents} />
-        <StatCard icon={UserCheck}    label="Teachers"        value={teachers.length} color="bg-amber-500"    to="/staff/teachers"         loading={loadingTeachers} />
+        <StatCard icon={CalendarDays} label="Academic Years"  value={years.length}    color="bg-navy"       to="/staff/academic-years"  loading={loadingYears} />
+        <StatCard icon={BookOpen}     label="Total Classes"   value={classes.length}  color="bg-teal-500"   to="/staff/classes"          loading={loadingClasses} />
+        <StatCard icon={Users}        label="Total Students"  value={students.length} color="bg-indigo-500" to="/staff/students"         loading={loadingStudents} />
+        <StatCard icon={UserCheck}    label="Teachers"        value={teachers.length} color="bg-amber-500"  to="/staff/teachers"         loading={loadingTeachers} />
       </div>
 
       {/* ── Quick actions ── */}
