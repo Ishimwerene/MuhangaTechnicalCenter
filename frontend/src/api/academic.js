@@ -35,10 +35,11 @@ export const removeAssignment  = (id)    => api.delete(`/academic/teacher-classe
 export const getTeacherClasses = (params)=> api.get('/academic/teacher-classes/', { params })
 
 // ── Students ────────────────────────────────────────────────────
-export const getStudents   = (params) => api.get('/academic/students/', { params })
-export const getStudent    = (id)     => api.get(`/academic/students/${id}/`)
-export const createStudent = (data)   => api.post('/academic/students/', data)
-export const updateStudent = (id, d)  => api.patch(`/academic/students/${id}/`, d)
+export const getStudents      = (params) => api.get('/academic/students/', { params })
+export const getStudent       = (id)     => api.get(`/academic/students/${id}/`)
+export const registerStudent  = (data)   => api.post('/academic/students/register/', data)
+export const createStudent    = (data)   => api.post('/academic/students/', data)
+export const updateStudent    = (id, d)  => api.patch(`/academic/students/${id}/`, d)
 
 // ── Guardians ───────────────────────────────────────────────────
 export const getGuardians   = ()     => api.get('/academic/guardians/')

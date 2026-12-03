@@ -6,7 +6,7 @@ from django.shortcuts import get_object_or_404
 
 from apps.users.permissions import IsAdminUser, IsAdminOrDOS, IsTeacherOrAbove
 from .models import (
-    AcademicYear, Programme, Level, ClassDefinition,
+    AcademicYear, Programme, Level, ProgrammeLevel, ClassDefinition,
     TeacherProfile, TeacherClass,
     Student, ParentGuardian, StudentGuardian,
     Enrolment, PromotionLog, Assessment, Mark,
@@ -233,6 +233,90 @@ class StudentViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAdminOrDOS]
     search_fields      = ['full_name', 'student_number']
     filterset_fields   = ['status']
+
+    @action(detail=False, methods=['post'], url_path='register')
+    def register(self, request):
+        """
+        Atomic endpoint: create Student + optional Guardian + optional Enrolment.
+
+        Payload:
+        {
+            "student_number": "MTC-2027-001",
+            "full_name": "Names Here",
+            "gender": "Male",                   // optional
+            "date_of_birth": "2005-01-15",      // optional
+
+            // Guardian (all optional — can be added later)
+            "guardian_name": "Parent Name",
+            "guardian_phone": "+250788000000",
+            "guardian_relationship": "Father",
+
+            // Class enrolment (optional)
+            "class_id": 5,                      // ClassDefinition id
+            "enrolment_date": "2027-01-15"      // defaults to today
+        }
+        """
+        from django.db import transaction
+        from django.utils import timezone
+
+        # Validate required fields
+        errors = {}
+        if not request.data.get('student_number', '').strip():
+            errors['student_number'] = ['Student number is required.']
+        if not request.data.get('full_name', '').strip():
+            errors['full_name'] = ['Full name is required.']
+        if errors:
+            return Response(errors, status=status.HTTP_400_BAD_REQUEST)
+
+        # Check duplicate student number
+        if Student.objects.filter(student_number=request.data['student_number'].strip()).exists():
+            return Response(
+                {'student_number': ['This student number is already in use.']},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            with transaction.atomic():
+                student = Student.objects.create(
+                    student_number = request.data['student_number'].strip(),
+                    full_name      = request.data['full_name'].strip(),
+                    gender         = request.data.get('gender', ''),
+                    date_of_birth  = request.data.get('date_of_birth') or None,
+                    status         = Student.STATUS_ACTIVE,
+                )
+
+                # Optional guardian
+                g_name  = request.data.get('guardian_name', '').strip()
+                g_phone = request.data.get('guardian_phone', '').strip()
+                if g_name and g_phone:
+                    guardian = ParentGuardian.objects.create(
+                        full_name    = g_name,
+                        phone        = g_phone,
+                        email        = request.data.get('guardian_email', ''),
+                        relationship = request.data.get('guardian_relationship', ''),
+                    )
+                    StudentGuardian.objects.create(
+                        student=student, guardian=guardian, is_primary_contact=True
+                    )
+
+                # Optional enrolment
+                class_id = request.data.get('class_id')
+                if class_id:
+                    enrolment_date = request.data.get('enrolment_date') or timezone.now().date()
+                    Enrolment.objects.create(
+                        student        = student,
+                        class_def_id   = class_id,
+                        enrolment_date = enrolment_date,
+                        status         = Enrolment.STATUS_ACTIVE,
+                        enrolled_by    = request.user,
+                    )
+
+        except Exception as exc:
+            return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+        serializer = StudentSerializer(student)
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
+
 
 
 class ParentGuardianViewSet(viewsets.ModelViewSet):
