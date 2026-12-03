@@ -1,21 +1,23 @@
 import { Routes, Route, Navigate } from 'react-router-dom'
 import useAuthStore from '@/store/authStore'
 
-// ── Public pages ──────────────────────────────────────────────
-import HomePage      from '@/pages/public/HomePage'
-import AboutPage     from '@/pages/public/AboutPage'
-import AcademicsPage from '@/pages/public/AcademicsPage'
+// ── Public ────────────────────────────────────────────────────
+import HomePage       from '@/pages/public/HomePage'
+import AboutPage      from '@/pages/public/AboutPage'
+import AcademicsPage  from '@/pages/public/AcademicsPage'
 import AdmissionsPage from '@/pages/public/AdmissionsPage'
-import NewsPage      from '@/pages/public/NewsPage'
-import GalleryPage   from '@/pages/public/GalleryPage'
-import ContactPage   from '@/pages/public/ContactPage'
+import NewsPage       from '@/pages/public/NewsPage'
+import GalleryPage    from '@/pages/public/GalleryPage'
+import ContactPage    from '@/pages/public/ContactPage'
 import SchoolLifePage from '@/pages/public/SchoolLifePage'
 
 // ── Auth ──────────────────────────────────────────────────────
-import StaffLogin    from '@/pages/StaffLogin'
+import StaffLogin     from '@/pages/StaffLogin'
 
-// ── Staff layout + pages ──────────────────────────────────────
-import StaffLayout        from '@/components/layout/StaffLayout'
+// ── Staff layout ──────────────────────────────────────────────
+import StaffLayout    from '@/components/layout/StaffLayout'
+
+// ── Staff pages ───────────────────────────────────────────────
 import Dashboard          from '@/pages/staff/Dashboard'
 import AcademicYears      from '@/pages/staff/academic/AcademicYears'
 import AcademicYearDetail from '@/pages/staff/academic/AcademicYearDetail'
@@ -25,6 +27,10 @@ import StudentDetail      from '@/pages/staff/students/StudentDetail'
 import PromoteStudents    from '@/pages/staff/students/PromoteStudents'
 import Assessments        from '@/pages/staff/academic/Assessments'
 import MarksEntry         from '@/pages/staff/academic/MarksEntry'
+
+// ── Admin pages ───────────────────────────────────────────────
+import Teachers           from '@/pages/staff/admin/Teachers'
+import UserAccounts       from '@/pages/staff/admin/UserAccounts'
 
 function RequireAuth({ children }) {
   const user = useAuthStore(s => s.user)
@@ -36,14 +42,14 @@ export default function App() {
     <Routes>
 
       {/* ── Public ── */}
-      <Route path="/"            element={<HomePage />}       />
-      <Route path="/about"       element={<AboutPage />}      />
-      <Route path="/academics"   element={<AcademicsPage />}  />
+      <Route path="/"            element={<HomePage />} />
+      <Route path="/about"       element={<AboutPage />} />
+      <Route path="/academics"   element={<AcademicsPage />} />
       <Route path="/admissions"  element={<AdmissionsPage />} />
-      <Route path="/news"        element={<NewsPage />}       />
-      <Route path="/news/:id"    element={<NewsPage />}       />
-      <Route path="/gallery"     element={<GalleryPage />}    />
-      <Route path="/contact"     element={<ContactPage />}    />
+      <Route path="/news"        element={<NewsPage />} />
+      <Route path="/news/:id"    element={<NewsPage />} />
+      <Route path="/gallery"     element={<GalleryPage />} />
+      <Route path="/contact"     element={<ContactPage />} />
       <Route path="/school-life" element={<SchoolLifePage />} />
 
       {/* ── Staff login ── */}
@@ -51,15 +57,17 @@ export default function App() {
 
       {/* ── Protected staff portal ── */}
       <Route path="/staff" element={<RequireAuth><StaffLayout /></RequireAuth>}>
-        <Route index                        element={<Dashboard />}          />
-        <Route path="academic-years"        element={<AcademicYears />}      />
+        <Route index                        element={<Dashboard />} />
+        <Route path="academic-years"        element={<AcademicYears />} />
         <Route path="academic-years/:id"    element={<AcademicYearDetail />} />
-        <Route path="classes"               element={<Classes />}            />
-        <Route path="students"              element={<Students />}           />
-        <Route path="students/promote"      element={<PromoteStudents />}    />
-        <Route path="students/:id"          element={<StudentDetail />}      />
-        <Route path="assessments"           element={<Assessments />}        />
-        <Route path="assessments/:id/marks" element={<MarksEntry />}         />
+        <Route path="classes"               element={<Classes />} />
+        <Route path="students"              element={<Students />} />
+        <Route path="students/promote"      element={<PromoteStudents />} />
+        <Route path="students/:id"          element={<StudentDetail />} />
+        <Route path="assessments"           element={<Assessments />} />
+        <Route path="assessments/:id/marks" element={<MarksEntry />} />
+        <Route path="teachers"              element={<Teachers />} />
+        <Route path="users"                 element={<UserAccounts />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />

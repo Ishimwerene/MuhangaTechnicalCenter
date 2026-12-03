@@ -1,139 +1,167 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import {
-  CalendarDays, BookOpen, Users, TrendingUp,
-  ClipboardList, ArrowRight, CheckCircle2,
-  AlertCircle, Clock, GraduationCap,
+  CalendarDays, BookOpen, Users, TrendingUp, ClipboardList,
+  ArrowRight, CheckCircle2, AlertCircle, GraduationCap,
+  UserCheck, MessageSquare, Plus, UserCog,
 } from 'lucide-react'
-import { getYears, getClasses, getStudents } from '@/api/academic'
+import { getYears, getClasses, getStudents, getTeachers } from '@/api/academic'
 import useAuthStore from '@/store/authStore'
+import logo from '@/assets/mtc-logo.png'
 
-function StatCard({ icon: Icon, label, value, color, to }) {
-  const content = (
-    <div className="stat-card group">
-      <div className={`stat-icon ${color}`}>
-        <Icon size={22} className="text-white" strokeWidth={2} />
-      </div>
-      <div className="flex-1 min-w-0">
-        <div className="text-2xl font-bold text-navy-800">{value ?? '—'}</div>
-        <div className="text-xs text-slate-400 font-medium mt-0.5">{label}</div>
-      </div>
-      {to && (
-        <ArrowRight size={16} className="text-slate-300 group-hover:text-teal-500 transition-colors flex-shrink-0" />
-      )}
-    </div>
-  )
-  return to ? <Link to={to} className="block hover:no-underline">{content}</Link> : content
+const ROLE_LABELS = {
+  system_admin: 'System Administrator',
+  school_admin: 'School Administrator',
+  dos:          'Director of Studies',
+  teacher:      'Teacher',
 }
 
-function QuickAction({ icon: Icon, label, to, color }) {
+function Skeleton({ className = 'h-8 w-16' }) {
+  return <div className={`animate-pulse bg-slate-100 rounded ${className}`} />
+}
+
+function StatCard({ icon: Icon, label, value, color, to, loading }) {
+  const inner = (
+    <div className="stat-card group cursor-pointer">
+      <div className={`stat-icon ${color}`}>
+        <Icon size={22} className="text-white" />
+      </div>
+      <div className="flex-1 min-w-0">
+        {loading
+          ? <Skeleton className="h-8 w-12 mb-1" />
+          : <div className="text-2xl font-bold text-navy">{value ?? '—'}</div>
+        }
+        <div className="text-xs text-slate-400 font-medium mt-0.5">{label}</div>
+      </div>
+      <ArrowRight size={15} className="text-slate-200 group-hover:text-teal-500 transition-colors flex-shrink-0" />
+    </div>
+  )
+  return to ? <Link to={to} className="block">{inner}</Link> : inner
+}
+
+function QuickAction({ icon: Icon, label, to, color, desc }) {
   return (
     <Link to={to}
-      className="flex flex-col items-center gap-2 p-4 bg-white rounded-xl border border-slate-100
-                 hover:border-teal-200 hover:shadow-card-hover transition-all duration-200 group">
-      <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${color} group-hover:scale-110 transition-transform`}>
-        <Icon size={20} className="text-white" strokeWidth={2} />
+      className="flex items-start gap-3 p-4 bg-white border border-slate-100
+                 hover:border-teal-200 hover:shadow-sm transition-all duration-200 group rounded-xl">
+      <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${color}
+                       group-hover:scale-110 transition-transform flex-shrink-0`}>
+        <Icon size={19} className="text-white" />
       </div>
-      <span className="text-xs font-semibold text-slate-600 text-center leading-tight">{label}</span>
+      <div className="min-w-0">
+        <div className="text-sm font-semibold text-navy group-hover:text-teal-600 transition-colors">{label}</div>
+        <div className="text-xs text-slate-400 mt-0.5 leading-tight">{desc}</div>
+      </div>
     </Link>
   )
 }
 
 export default function Dashboard() {
   const user = useAuthStore(s => s.user)
+  const isAdmin = ['system_admin', 'school_admin'].includes(user?.role)
+  const isAdminOrDOS = [...['system_admin', 'school_admin'], 'dos'].includes(user?.role)
 
-  const { data: yearsData }   = useQuery({ queryKey: ['years'],    queryFn: getYears })
-  const years    = yearsData?.data?.results || yearsData?.data || []
-  const openYear = years.find(y => y.status === 'open')
+  const { data: yearsData,    isLoading: loadingYears }    = useQuery({ queryKey: ['years'],    queryFn: getYears })
+  const { data: teachersData, isLoading: loadingTeachers } = useQuery({ queryKey: ['teachers'], queryFn: getTeachers, enabled: isAdminOrDOS })
+  const { data: studentsData, isLoading: loadingStudents } = useQuery({ queryKey: ['students'], queryFn: () => getStudents({}) })
 
-  const { data: classesData } = useQuery({
+  const years       = yearsData?.data?.results    || yearsData?.data    || []
+  const openYear    = years.find(y => y.status === 'open')
+  const teachers    = teachersData?.data?.results || teachersData?.data || []
+  const students    = studentsData?.data?.results || studentsData?.data || []
+
+  const { data: classesData, isLoading: loadingClasses } = useQuery({
     queryKey: ['classes', openYear?.id],
     queryFn:  () => getClasses(openYear?.id),
     enabled:  !!openYear,
   })
-  const { data: studentsData } = useQuery({
-    queryKey: ['students'],
-    queryFn:  () => getStudents({}),
-  })
-
-  const classCount   = (classesData?.data?.results  || classesData?.data  || []).length
-  const studentCount = (studentsData?.data?.results || studentsData?.data || []).length
-
-  const roleLabel = {
-    system_admin: 'System Administrator',
-    school_admin: 'School Administrator',
-    dos:          'Director of Studies',
-    teacher:      'Teacher',
-  }[user?.role] ?? user?.role
+  const classes = classesData?.data?.results || classesData?.data || []
 
   const hour = new Date().getHours()
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 max-w-6xl">
 
-      {/* Welcome banner */}
-      <div className="bg-gradient-to-r from-navy-800 to-navy-700 rounded-2xl p-6 text-white relative overflow-hidden">
-        <div className="absolute right-0 top-0 w-48 h-48 opacity-5"
-          style={{ background: 'radial-gradient(circle, white 0%, transparent 70%)' }} />
-        <div className="flex items-center gap-4">
-          <div className="w-14 h-14 rounded-xl bg-white/15 flex items-center justify-center">
-            <GraduationCap size={28} className="text-white" />
-          </div>
+      {/* ── Welcome banner ── */}
+      <div className="relative bg-navy overflow-hidden rounded-2xl">
+        <div className="absolute inset-0 opacity-[0.04]"
+          style={{ backgroundImage: 'radial-gradient(circle at 1px 1px, white 1px, transparent 0)', backgroundSize: '28px 28px' }} />
+        <div className="absolute top-0 left-0 right-0 h-0.5 bg-gold" />
+
+        <div className="relative p-6 flex items-center justify-between gap-6">
           <div>
-            <div className="text-white/70 text-sm">{greeting},</div>
-            <div className="text-xl font-bold">{user?.full_name}</div>
-            <div className="text-teal-300 text-sm font-medium mt-0.5">{roleLabel}</div>
+            <div className="text-white/50 text-sm mb-1">{greeting},</div>
+            <div className="font-display text-2xl font-bold text-white leading-tight">{user?.full_name}</div>
+            <div className="text-gold text-sm font-medium mt-1">{ROLE_LABELS[user?.role]}</div>
+
+            <div className="mt-4 flex items-center gap-3 flex-wrap">
+              {openYear ? (
+                <div className="flex items-center gap-2 bg-white/10 px-3 py-1.5 text-sm">
+                  <CheckCircle2 size={14} className="text-emerald-400" />
+                  <span className="text-white/70">Current year:</span>
+                  <span className="text-white font-bold">{openYear.label}</span>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2 bg-amber-500/20 px-3 py-1.5 text-sm">
+                  <AlertCircle size={14} className="text-amber-300" />
+                  <span className="text-white/70">No open academic year —</span>
+                  <Link to="/staff/academic-years" className="text-amber-300 font-semibold hover:underline">
+                    Create one
+                  </Link>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <img src={logo} alt="MTC"
+            className="w-20 h-20 object-contain opacity-20 hidden sm:block flex-shrink-0" />
+        </div>
+      </div>
+
+      {/* ── Stats ── */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <StatCard icon={CalendarDays} label="Academic Years"  value={years.length}    color="bg-navy"         to="/staff/academic-years"  loading={loadingYears} />
+        <StatCard icon={BookOpen}     label="Active Classes"  value={classes.length}  color="bg-teal-500"     to="/staff/classes"          loading={loadingClasses} />
+        <StatCard icon={Users}        label="Total Students"  value={students.length} color="bg-indigo-500"   to="/staff/students"         loading={loadingStudents} />
+        <StatCard icon={UserCheck}    label="Teachers"        value={teachers.length} color="bg-amber-500"    to="/staff/teachers"         loading={loadingTeachers} />
+      </div>
+
+      {/* ── Quick actions ── */}
+      <div>
+        <div className="flex items-center justify-between mb-3">
+          <h2 className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Quick Actions</h2>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <QuickAction icon={CalendarDays} label="Academic Years"    desc="Create or manage academic years"         to="/staff/academic-years"    color="bg-navy" />
+          <QuickAction icon={BookOpen}     label="Manage Classes"    desc="View and create class definitions"       to="/staff/classes"           color="bg-teal-500" />
+          <QuickAction icon={Plus}         label="Add Student"       desc="Register a new student"                  to="/staff/students"          color="bg-indigo-500" />
+          <QuickAction icon={TrendingUp}   label="Promote Students"  desc="Move students to next level"             to="/staff/students/promote"  color="bg-amber-500" />
+          <QuickAction icon={ClipboardList} label="Assessments"      desc="Manage and enter marks"                  to="/staff/assessments"       color="bg-purple-500" />
+          <QuickAction icon={MessageSquare} label="SMS History"      desc="View parent notification logs"           to="/staff/sms"               color="bg-rose-500" />
+        </div>
+      </div>
+
+      {/* ── Admin section ── */}
+      {isAdmin && (
+        <div>
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Administration</h2>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <QuickAction icon={UserCheck} label="Teacher Management"  desc="Add, edit and assign teachers to classes" to="/staff/teachers" color="bg-cyan-600" />
+            <QuickAction icon={UserCog}   label="User Accounts"       desc="Manage staff login accounts and roles"    to="/staff/users"    color="bg-slate-600" />
           </div>
         </div>
+      )}
 
-        {/* Current year badge */}
-        <div className="mt-5 flex items-center gap-3">
-          {openYear ? (
-            <div className="flex items-center gap-2 bg-white/10 rounded-lg px-3 py-2 text-sm">
-              <CheckCircle2 size={15} className="text-emerald-400" />
-              <span className="text-white/80">Current year:</span>
-              <span className="text-white font-bold">{openYear.label}</span>
-            </div>
-          ) : (
-            <div className="flex items-center gap-2 bg-amber-500/20 rounded-lg px-3 py-2 text-sm">
-              <AlertCircle size={15} className="text-amber-300" />
-              <span className="text-white/80">No open academic year.</span>
-              <Link to="/staff/academic-years" className="text-amber-300 font-semibold hover:underline">
-                Create one
-              </Link>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Stats row */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard icon={CalendarDays} label="Academic Years"  value={years.length}  color="bg-navy-700"      to="/staff/academic-years" />
-        <StatCard icon={BookOpen}     label="Active Classes"  value={classCount}    color="bg-teal-500"      to="/staff/classes" />
-        <StatCard icon={Users}        label="Total Students"  value={studentCount}  color="bg-indigo-500"    to="/staff/students" />
-        <StatCard icon={ClipboardList} label="Assessments"   value={null}          color="bg-amber-500"     to="/staff/assessments" />
-      </div>
-
-      {/* Quick actions */}
-      <div>
-        <h2 className="text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3">Quick Actions</h2>
-        <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-3">
-          <QuickAction icon={CalendarDays} label="New Year"       to="/staff/academic-years"   color="bg-navy-700" />
-          <QuickAction icon={BookOpen}     label="New Class"      to="/staff/classes"           color="bg-teal-500" />
-          <QuickAction icon={Users}        label="Students"       to="/staff/students"          color="bg-indigo-500" />
-          <QuickAction icon={TrendingUp}   label="Promote"        to="/staff/students/promote"  color="bg-gold-500" />
-          <QuickAction icon={ClipboardList} label="Assessments"  to="/staff/assessments"       color="bg-amber-500" />
-          <QuickAction icon={Clock}        label="SMS History"    to="/staff/sms"               color="bg-rose-500" />
-        </div>
-      </div>
-
-      {/* Recent years */}
+      {/* ── Academic years table ── */}
       {years.length > 0 && (
         <div>
           <div className="flex items-center justify-between mb-3">
-            <h2 className="text-sm font-semibold text-slate-500 uppercase tracking-wider">Academic Years</h2>
-            <Link to="/staff/academic-years" className="text-xs text-teal-500 font-semibold hover:underline flex items-center gap-1">
+            <h2 className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Academic Years</h2>
+            <Link to="/staff/academic-years"
+              className="text-xs text-teal-500 font-semibold hover:underline flex items-center gap-1">
               View all <ArrowRight size={12} />
             </Link>
           </div>
@@ -144,18 +172,20 @@ export default function Dashboard() {
                   <th>Year</th>
                   <th>Start Date</th>
                   <th>End Date</th>
+                  <th>Classes</th>
                   <th>Status</th>
                 </tr>
               </thead>
               <tbody>
-                {years.slice(0, 4).map(y => (
+                {years.slice(0, 5).map(y => (
                   <tr key={y.id}>
-                    <td className="font-semibold text-navy-800">{y.label}</td>
-                    <td>{y.start_date}</td>
-                    <td>{y.end_date}</td>
+                    <td className="font-semibold text-navy">{y.label}</td>
+                    <td className="text-slate-500">{y.start_date}</td>
+                    <td className="text-slate-500">{y.end_date}</td>
+                    <td className="text-slate-500">{y.class_count ?? '—'}</td>
                     <td>
                       {y.status === 'open'
-                        ? <span className="badge badge-green"><CheckCircle2 size={11} /> Open</span>
+                        ? <span className="badge badge-green"><CheckCircle2 size={10} /> Open</span>
                         : <span className="badge badge-slate">Closed</span>
                       }
                     </td>

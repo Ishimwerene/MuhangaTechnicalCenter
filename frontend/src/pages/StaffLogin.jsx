@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import toast from 'react-hot-toast'
-import { LogIn, Eye, EyeOff, Lock, User } from 'lucide-react'
+import { LogIn, Eye, EyeOff, Lock, User, ShieldCheck, GraduationCap, Users, ArrowLeft } from 'lucide-react'
 import useAuthStore from '@/store/authStore'
 import logo from '@/assets/mtc-logo.png'
 
@@ -26,87 +26,152 @@ export default function StaffLogin() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-navy-900 via-navy-800 to-navy-700 flex items-center justify-center p-4">
+    <div className="min-h-screen flex flex-col lg:flex-row">
 
-      {/* Background pattern */}
-      <div className="absolute inset-0 opacity-5"
-        style={{ backgroundImage: 'radial-gradient(circle at 1px 1px, white 1px, transparent 0)', backgroundSize: '32px 32px' }}
-      />
+      {/* ── LEFT — Brand panel ─────────────────────────────── */}
+      <div className="relative lg:w-[45%] bg-navy flex flex-col items-center justify-center
+                      px-8 py-12 lg:py-0 overflow-hidden">
 
-      <div className="relative w-full max-w-sm">
+        {/* Dot pattern */}
+        <div className="absolute inset-0 opacity-[0.04]"
+          style={{ backgroundImage: 'radial-gradient(circle at 1px 1px, white 1px, transparent 0)', backgroundSize: '28px 28px' }} />
 
-        {/* Logo + title */}
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-20 h-20 bg-white rounded-2xl shadow-xl mb-4">
-            <img src={logo} alt="MTC Logo" className="w-16 h-16 object-contain" />
+        {/* Gold top line */}
+        <div className="absolute top-0 left-0 right-0 h-1 bg-gold" />
+
+        <div className="relative z-10 w-full max-w-sm text-center">
+
+          {/* Logo */}
+          <div className="inline-flex items-center justify-center w-24 h-24 bg-white rounded-full
+                          shadow-2xl mb-6 ring-4 ring-gold/30">
+            <img src={logo} alt="MTC Logo" className="w-18 h-18 object-contain p-1" style={{ width: '72px', height: '72px' }} />
           </div>
-          <h1 className="text-white text-2xl font-bold">Staff Portal</h1>
-          <p className="text-slate-400 text-sm mt-1">Muhanga Technical Center</p>
+
+          <h1 className="font-display text-3xl font-bold text-white leading-tight mb-2">
+            Muhanga Technical Center
+          </h1>
+          <p className="text-gold font-semibold text-sm uppercase tracking-widest mb-10">
+            Academic Management Portal
+          </p>
+
+          {/* Feature bullets */}
+          <div className="space-y-4 text-left mb-10">
+            {[
+              { icon: ShieldCheck,    label: 'Secure staff access', desc: 'JWT-protected with role-based permissions' },
+              { icon: GraduationCap,  label: 'Academic management', desc: 'Years, classes, marks and results' },
+              { icon: Users,          label: 'Student & parent records', desc: 'Enrolments, promotions and SMS' },
+            ].map(({ icon: Icon, label, desc }) => (
+              <div key={label} className="flex gap-3 items-start">
+                <div className="w-8 h-8 rounded-lg bg-white/10 flex items-center justify-center flex-shrink-0 mt-0.5">
+                  <Icon size={15} className="text-gold" />
+                </div>
+                <div>
+                  <div className="text-white text-sm font-semibold">{label}</div>
+                  <div className="text-white/50 text-xs mt-0.5">{desc}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <Link to="/"
+            className="inline-flex items-center gap-2 text-white/50 hover:text-white text-xs transition-colors">
+            <ArrowLeft size={13} /> Back to school website
+          </Link>
         </div>
+      </div>
 
-        {/* Form card */}
-        <div className="bg-white rounded-2xl shadow-2xl overflow-hidden">
+      {/* ── RIGHT — Login form ──────────────────────────────── */}
+      <div className="flex-1 bg-white flex flex-col items-center justify-center px-6 py-12">
+        <div className="w-full max-w-md">
 
-          <div className="bg-teal-500 px-6 py-4">
-            <div className="flex items-center gap-2">
-              <Lock size={16} className="text-white" />
-              <span className="text-white text-sm font-semibold">Secure Sign In</span>
+          {/* Mobile logo — only on small screens */}
+          <div className="flex items-center gap-3 mb-8 lg:hidden">
+            <img src={logo} alt="MTC Logo" className="w-10 h-10 object-contain" />
+            <div>
+              <div className="font-display font-bold text-navy text-base leading-tight">Muhanga Technical Center</div>
+              <div className="text-gold text-xs font-semibold tracking-wide">Staff Portal</div>
             </div>
           </div>
 
-          <form onSubmit={handleSubmit(onSubmit)} className="p-6 space-y-4">
+          {/* Heading */}
+          <div className="mb-8">
+            <div className="w-12 h-0.5 bg-gold mb-5" />
+            <h2 className="font-display text-3xl font-bold text-navy leading-tight mb-2">
+              Welcome back
+            </h2>
+            <p className="text-charcoal-muted text-sm">
+              Sign in to your MTC staff account to continue.
+            </p>
+          </div>
+
+          {/* Form */}
+          <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
 
             <div>
-              <label className="field-label">Username</label>
+              <label className="block text-xs font-semibold text-charcoal-muted uppercase tracking-wide mb-1.5">
+                Username
+              </label>
               <div className="relative">
-                <User size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                <User size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
                 <input
-                  className={`input pl-9 ${errors.username ? 'input-error' : ''}`}
+                  autoComplete="username"
+                  className={`w-full border pl-10 pr-4 py-3 text-sm text-charcoal
+                              placeholder-gray-400 bg-white focus:outline-none
+                              transition-colors
+                              ${errors.username
+                                ? 'border-red-400 focus:border-red-400 focus:ring-2 focus:ring-red-400/10'
+                                : 'border-gray-200 focus:border-navy focus:ring-2 focus:ring-navy/10'}`}
                   placeholder="Enter your username"
                   {...register('username', { required: 'Username is required' })}
                 />
               </div>
               {errors.username && (
-                <p className="text-red-500 text-xs mt-1">{errors.username.message}</p>
+                <p className="text-red-500 text-xs mt-1.5">{errors.username.message}</p>
               )}
             </div>
 
             <div>
-              <label className="field-label">Password</label>
+              <label className="block text-xs font-semibold text-charcoal-muted uppercase tracking-wide mb-1.5">
+                Password
+              </label>
               <div className="relative">
-                <Lock size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                <Lock size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
                 <input
                   type={showPass ? 'text' : 'password'}
-                  className={`input pl-9 pr-10 ${errors.password ? 'input-error' : ''}`}
+                  autoComplete="current-password"
+                  className={`w-full border pl-10 pr-11 py-3 text-sm text-charcoal
+                              placeholder-gray-400 bg-white focus:outline-none
+                              transition-colors
+                              ${errors.password
+                                ? 'border-red-400 focus:border-red-400 focus:ring-2 focus:ring-red-400/10'
+                                : 'border-gray-200 focus:border-navy focus:ring-2 focus:ring-navy/10'}`}
                   placeholder="Enter your password"
                   {...register('password', { required: 'Password is required' })}
                 />
-                <button
-                  type="button"
-                  onClick={() => setShowPass(!showPass)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-                >
+                <button type="button" onClick={() => setShowPass(!showPass)}
+                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-colors">
                   {showPass ? <EyeOff size={15} /> : <Eye size={15} />}
                 </button>
               </div>
               {errors.password && (
-                <p className="text-red-500 text-xs mt-1">{errors.password.message}</p>
+                <p className="text-red-500 text-xs mt-1.5">{errors.password.message}</p>
               )}
             </div>
 
             <button
               type="submit"
               disabled={loading}
-              className="btn-navy w-full mt-2"
-            >
+              className="w-full flex items-center justify-center gap-2 bg-navy text-white
+                         py-3 text-sm font-semibold tracking-wide transition-all duration-200
+                         hover:bg-navy-dark disabled:opacity-60 disabled:cursor-not-allowed mt-2">
               {loading ? (
-                <span className="flex items-center gap-2">
+                <>
                   <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24" fill="none">
                     <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
                     <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/>
                   </svg>
                   Signing in…
-                </span>
+                </>
               ) : (
                 <>
                   <LogIn size={16} /> Sign In
@@ -114,14 +179,12 @@ export default function StaffLogin() {
               )}
             </button>
           </form>
-        </div>
 
-        <p className="text-center text-slate-400 text-xs mt-6">
-          Not a staff member?{' '}
-          <Link to="/" className="text-teal-400 hover:text-teal-300 transition-colors">
-            Go to school website
-          </Link>
-        </p>
+          <p className="text-center text-xs text-gray-400 mt-8 pt-6 border-t border-gray-100">
+            <ShieldCheck size={12} className="inline mr-1 text-gray-300" />
+            Protected area. Authorised MTC staff only.
+          </p>
+        </div>
       </div>
     </div>
   )
