@@ -149,7 +149,11 @@ function EditProgrammeModal({ programme, onClose }) {
       is_final:  isFinal,
     }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['programme-levels', programme.id] }),
-    onError:   (err) => toast.error(err?.response?.data?.detail || 'Failed to add level.'),
+    onError:   (err) => {
+      const d = err?.response?.data
+      const msg = d?.detail || d?.non_field_errors?.[0] || d?.level?.[0] || d?.programme?.[0] || 'Failed to add level.'
+      toast.error(msg)
+    },
   })
 
   const removeLevelMutation = useMutation({

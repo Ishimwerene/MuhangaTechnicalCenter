@@ -51,7 +51,7 @@ class ProgrammeLevelSerializer(serializers.ModelSerializer):
 
     class Meta:
         model  = ProgrammeLevel
-        fields = ['id', 'level', 'level_code', 'is_final']
+        fields = ['id', 'programme', 'level', 'level_code', 'is_final']
 
 
 class ProgrammeSerializer(serializers.ModelSerializer):
