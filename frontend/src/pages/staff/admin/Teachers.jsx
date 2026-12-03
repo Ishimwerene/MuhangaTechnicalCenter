@@ -12,9 +12,12 @@ import { getTeachers, createTeacher, updateTeacher } from '@/api/academic'
 // ── Add Teacher Modal ───────────────────────────────────────────
 function AddTeacherModal({ onClose }) {
   const qc = useQueryClient()
-  const [step, setStep] = useState(1)
+  const [step, setStep]               = useState(1)
   const [createdUserId, setCreatedUserId] = useState(null)
-  const { register, handleSubmit, formState: { errors }, getValues } = useForm()
+  const [createdUserName, setCreatedUserName] = useState('')
+
+  // One form for both steps
+  const { register, handleSubmit, formState: { errors } } = useForm()
 
   // Step 1 — create user account
   const userMutation = useMutation({
@@ -25,10 +28,14 @@ function AddTeacherModal({ onClose }) {
       password:  data.password,
       role:      'teacher',
     }),
-    onSuccess: (res) => { setCreatedUserId(res.data.id); setStep(2) },
-    onError:   (err) => {
+    onSuccess: (res) => {
+      setCreatedUserId(res.data.id)
+      setCreatedUserName(res.data.full_name)
+      setStep(2)
+    },
+    onError: (err) => {
       const d = err?.response?.data
-      toast.error(d?.username?.[0] || d?.email?.[0] || d?.detail || 'Failed to create account.')
+      toast.error(d?.username?.[0] || d?.email?.[0] || d?.password?.[0] || d?.detail || 'Failed to create account.')
     },
   })
 
@@ -36,17 +43,24 @@ function AddTeacherModal({ onClose }) {
   const profileMutation = useMutation({
     mutationFn: (data) => createTeacher({
       user:            createdUserId,
-      employee_number: data.employee_number,
-      phone:           data.phone,
-      specialisation:  data.specialisation,
+      employee_number: data.employee_number || '',
+      phone:           data.phone || '',
+      specialisation:  data.specialisation || '',
     }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['teachers'] })
       toast.success('Teacher added successfully.')
       onClose()
     },
-    onError: () => toast.error('Profile creation failed. The user account was created — edit from the teacher list.'),
+    onError: (err) => {
+      const d = err?.response?.data
+      const msg = d?.user?.[0] || d?.detail || d?.non_field_errors?.[0] || 'Profile creation failed.'
+      toast.error(msg)
+    },
   })
+
+  const onStep1Submit = (data) => userMutation.mutate(data)
+  const onStep2Submit = (data) => profileMutation.mutate(data)
 
   return (
     <div className="modal-overlay">
@@ -58,17 +72,21 @@ function AddTeacherModal({ onClose }) {
             </div>
             <div>
               <div className="font-bold text-navy">Add New Teacher</div>
-              <div className="text-xs text-slate-400">Step {step} of 2 — {step === 1 ? 'Account details' : 'Teacher profile'}</div>
+              <div className="text-xs text-slate-400">
+                Step {step} of 2 — {step === 1 ? 'Account details' : 'Teacher profile'}
+              </div>
             </div>
           </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-600"><X size={20} /></button>
+          <button onClick={onClose} className="text-slate-400 hover:text-slate-600 transition-colors">
+            <X size={20} />
+          </button>
         </div>
 
         {/* Step indicators */}
         <div className="flex border-b border-slate-100">
           {['Account Details', 'Teacher Profile'].map((s, i) => (
             <div key={i} className={`flex-1 text-center py-2.5 text-xs font-medium border-b-2 transition-colors
-              ${step > i + 1 ? 'border-teal-500 text-teal-600' :
+              ${step > i + 1  ? 'border-teal-500 text-teal-600' :
                 step === i + 1 ? 'border-navy text-navy font-semibold' :
                 'border-transparent text-slate-400'}`}>
               {i + 1}. {s}
@@ -76,17 +94,18 @@ function AddTeacherModal({ onClose }) {
           ))}
         </div>
 
+        {/* ── Step 1 ── */}
         {step === 1 && (
-          <form onSubmit={handleSubmit(d => userMutation.mutate(d))}>
+          <form onSubmit={handleSubmit(onStep1Submit)}>
             <div className="modal-body space-y-4">
+              <div>
+                <label className="field-label">Full Name *</label>
+                <input className={`input ${errors.full_name ? 'input-error' : ''}`}
+                  placeholder="e.g. Uwimana Jean"
+                  {...register('full_name', { required: 'Full name is required' })} />
+                {errors.full_name && <p className="text-red-500 text-xs mt-1">{errors.full_name.message}</p>}
+              </div>
               <div className="grid grid-cols-2 gap-4">
-                <div className="col-span-2">
-                  <label className="field-label">Full Name *</label>
-                  <input className={`input ${errors.full_name ? 'input-error' : ''}`}
-                    placeholder="e.g. Uwimana Jean"
-                    {...register('full_name', { required: 'Full name is required' })} />
-                  {errors.full_name && <p className="text-red-500 text-xs mt-1">{errors.full_name.message}</p>}
-                </div>
                 <div>
                   <label className="field-label">Username *</label>
                   <input className={`input ${errors.username ? 'input-error' : ''}`}
@@ -101,13 +120,16 @@ function AddTeacherModal({ onClose }) {
                     {...register('email', { required: 'Email is required' })} />
                   {errors.email && <p className="text-red-500 text-xs mt-1">{errors.email.message}</p>}
                 </div>
-                <div className="col-span-2">
-                  <label className="field-label">Password *</label>
-                  <input type="password" className={`input ${errors.password ? 'input-error' : ''}`}
-                    placeholder="Minimum 8 characters"
-                    {...register('password', { required: 'Password required', minLength: { value: 8, message: 'Minimum 8 characters' } })} />
-                  {errors.password && <p className="text-red-500 text-xs mt-1">{errors.password.message}</p>}
-                </div>
+              </div>
+              <div>
+                <label className="field-label">Password *</label>
+                <input type="password" className={`input ${errors.password ? 'input-error' : ''}`}
+                  placeholder="Minimum 8 characters"
+                  {...register('password', {
+                    required: 'Password is required',
+                    minLength: { value: 8, message: 'Minimum 8 characters' },
+                  })} />
+                {errors.password && <p className="text-red-500 text-xs mt-1">{errors.password.message}</p>}
               </div>
             </div>
             <div className="modal-footer">
@@ -119,12 +141,16 @@ function AddTeacherModal({ onClose }) {
           </form>
         )}
 
+        {/* ── Step 2 ── */}
         {step === 2 && (
-          <form onSubmit={handleSubmit(d => profileMutation.mutate(d))}>
+          <form onSubmit={handleSubmit(onStep2Submit)}>
             <div className="modal-body space-y-4">
               <div className="alert-success flex gap-2">
-                <CheckCircle2 size={15} className="flex-shrink-0 mt-0.5" />
-                <span>Staff account created. Now add the teacher profile details.</span>
+                <CheckCircle2 size={15} className="flex-shrink-0 mt-0.5 text-emerald-600" />
+                <span>
+                  Account created for <strong>{createdUserName}</strong>.
+                  Now add the optional teacher profile details.
+                </span>
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
@@ -137,18 +163,20 @@ function AddTeacherModal({ onClose }) {
                   <input className="input" placeholder="+250 7XX XXX XXX"
                     {...register('phone')} />
                 </div>
-                <div className="col-span-2">
-                  <label className="field-label">Specialisation</label>
-                  <input className="input" placeholder="e.g. Software Development, Mathematics"
-                    {...register('specialisation')} />
-                </div>
+              </div>
+              <div>
+                <label className="field-label">Specialisation</label>
+                <input className="input" placeholder="e.g. Software Development, Mathematics"
+                  {...register('specialisation')} />
               </div>
             </div>
             <div className="modal-footer">
               <button type="submit" disabled={profileMutation.isPending} className="btn-primary">
                 {profileMutation.isPending ? 'Saving…' : 'Save Teacher'}
               </button>
-              <button type="button" onClick={onClose} className="btn-secondary">Cancel</button>
+              <button type="button" onClick={onClose} className="btn-secondary">
+                Skip & Close
+              </button>
             </div>
           </form>
         )}

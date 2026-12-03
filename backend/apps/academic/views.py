@@ -158,7 +158,24 @@ class ClassDefinitionViewSet(viewsets.ModelViewSet):
 class TeacherProfileViewSet(viewsets.ModelViewSet):
     queryset           = TeacherProfile.objects.select_related('user').all()
     serializer_class   = TeacherProfileSerializer
-    permission_classes = [IsAdminUser]
+    permission_classes = [IsAdminOrDOS]
+
+    def create(self, request, *args, **kwargs):
+        """
+        Accept POST with { user, employee_number, phone, specialisation }.
+        If a TeacherProfile already exists for that user, return it instead of erroring.
+        """
+        user_id = request.data.get('user')
+        if not user_id:
+            from rest_framework.exceptions import ValidationError
+            raise ValidationError({'user': 'This field is required.'})
+
+        existing = TeacherProfile.objects.filter(user_id=user_id).first()
+        if existing:
+            serializer = self.get_serializer(existing)
+            return Response(serializer.data, status=status.HTTP_200_OK)
+
+        return super().create(request, *args, **kwargs)
 
 
 class TeacherClassViewSet(viewsets.ModelViewSet):
