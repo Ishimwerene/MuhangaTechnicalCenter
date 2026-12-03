@@ -5,12 +5,13 @@ import toast from 'react-hot-toast'
 import {
   BookOpen, Plus, Search, X, UserCheck, Trash2,
   Users, ChevronDown, ChevronUp, Layers, Edit2,
-  AlertTriangle, CheckCircle2, Hash,
+  AlertTriangle, CheckCircle2, Hash, Tag, PlusCircle, MinusCircle,
 } from 'lucide-react'
 import {
   getYears, getProgrammes, getLevels, getClasses,
   createClass, deleteClass, assignTeacher, getTeachers,
   createProgramme, updateProgramme, deleteProgramme,
+  getProgrammeLevels, addProgrammeLevel, removeProgrammeLevel,
 } from '@/api/academic'
 import clsx from 'clsx'
 
@@ -110,11 +111,13 @@ function AddProgrammeModal({ onClose }) {
 
 function EditProgrammeModal({ programme, onClose }) {
   const qc = useQueryClient()
+
+  // ── Basic info form ──
   const { register, handleSubmit, formState: { errors } } = useForm({
     defaultValues: { code: programme.code, name: programme.name, is_active: programme.is_active },
   })
 
-  const mutation = useMutation({
+  const updateMutation = useMutation({
     mutationFn: (data) => updateProgramme(programme.id, {
       code:      data.code.toUpperCase().trim(),
       name:      data.name.trim(),
@@ -123,14 +126,61 @@ function EditProgrammeModal({ programme, onClose }) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['programmes'] })
       toast.success('Programme updated.')
-      onClose()
     },
-    onError: (err) => toast.error(err?.response?.data?.detail || 'Update failed.'),
+    onError: () => toast.error('Update failed.'),
   })
+
+  // ── Levels ──
+  const { data: allLevelsData } = useQuery({ queryKey: ['levels'], queryFn: getLevels })
+  const { data: progLevelsData, isLoading: loadingProgLevels } = useQuery({
+    queryKey: ['programme-levels', programme.id],
+    queryFn:  () => getProgrammeLevels(programme.id),
+  })
+
+  const allLevels  = allLevelsData?.data?.results  || allLevelsData?.data  || []
+  const progLevels = progLevelsData?.data?.results || progLevelsData?.data || []
+  // Map: level_id → { id (ProgrammeLevel id), is_final }
+  const assignedMap = Object.fromEntries(progLevels.map(pl => [pl.level, { id: pl.id, is_final: pl.is_final }]))
+
+  const addLevelMutation = useMutation({
+    mutationFn: ({ levelId, isFinal }) => addProgrammeLevel({
+      programme: programme.id,
+      level:     levelId,
+      is_final:  isFinal,
+    }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['programme-levels', programme.id] }),
+    onError:   (err) => toast.error(err?.response?.data?.detail || 'Failed to add level.'),
+  })
+
+  const removeLevelMutation = useMutation({
+    mutationFn: (progLevelId) => removeProgrammeLevel(progLevelId),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['programme-levels', programme.id] }),
+    onError:   (err) => toast.error(err?.response?.data?.detail || 'Cannot remove — classes using this level exist.'),
+  })
+
+  const toggleLevel = (level) => {
+    const existing = assignedMap[level.id]
+    if (existing) {
+      removeLevelMutation.mutate(existing.id)
+    } else {
+      addLevelMutation.mutate({ levelId: level.id, isFinal: false })
+    }
+  }
+
+  const toggleFinal = (level) => {
+    const existing = assignedMap[level.id]
+    if (!existing) return
+    // Remove and re-add with toggled is_final
+    removeLevelMutation.mutate(existing.id, {
+      onSuccess: () => addLevelMutation.mutate({ levelId: level.id, isFinal: !existing.is_final }),
+    })
+  }
+
+  const isBusy = addLevelMutation.isPending || removeLevelMutation.isPending
 
   return (
     <div className="modal-overlay">
-      <div className="modal-box max-w-md">
+      <div className="modal-box max-w-lg">
         <div className="modal-header">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-lg bg-blue-50 flex items-center justify-center">
@@ -144,33 +194,122 @@ function EditProgrammeModal({ programme, onClose }) {
           <button onClick={onClose} className="text-slate-400 hover:text-slate-600"><X size={20} /></button>
         </div>
 
-        <form onSubmit={handleSubmit(d => mutation.mutate(d))}>
-          <div className="modal-body space-y-4">
-            <div>
-              <label className="field-label">Programme Code *</label>
-              <input className={`input ${errors.code ? 'input-error' : ''}`}
-                {...register('code', { required: 'Required' })} />
-              {errors.code && <p className="text-red-500 text-xs mt-1">{errors.code.message}</p>}
+        <div className="modal-body space-y-6">
+
+          {/* ── Basic info ── */}
+          <form onSubmit={handleSubmit(d => updateMutation.mutate(d))} className="space-y-4">
+            <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
+              Programme Details
             </div>
-            <div>
-              <label className="field-label">Full Programme Name *</label>
-              <input className={`input ${errors.name ? 'input-error' : ''}`}
-                {...register('name', { required: 'Required' })} />
-              {errors.name && <p className="text-red-500 text-xs mt-1">{errors.name.message}</p>}
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="field-label">Code *</label>
+                <input className={`input ${errors.code ? 'input-error' : ''}`}
+                  {...register('code', { required: 'Required' })} />
+                {errors.code && <p className="text-red-500 text-xs mt-1">{errors.code.message}</p>}
+              </div>
+              <div>
+                <label className="field-label">Full Name *</label>
+                <input className={`input ${errors.name ? 'input-error' : ''}`}
+                  {...register('name', { required: 'Required' })} />
+                {errors.name && <p className="text-red-500 text-xs mt-1">{errors.name.message}</p>}
+              </div>
             </div>
             <div className="flex items-center gap-3">
               <input type="checkbox" id="prog_active" className="w-4 h-4 accent-teal-500"
                 {...register('is_active')} />
               <label htmlFor="prog_active" className="text-sm text-slate-700">Programme is active</label>
             </div>
-          </div>
-          <div className="modal-footer">
-            <button type="submit" disabled={mutation.isPending} className="btn-primary">
-              {mutation.isPending ? 'Saving…' : 'Save Changes'}
+            <button type="submit" disabled={updateMutation.isPending} className="btn-primary btn-sm">
+              {updateMutation.isPending ? 'Saving…' : 'Save Details'}
             </button>
-            <button type="button" onClick={onClose} className="btn-secondary">Cancel</button>
+          </form>
+
+          <div className="border-t border-slate-100" />
+
+          {/* ── Level assignment ── */}
+          <div>
+            <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-2">
+              <Tag size={13} />
+              Levels for {programme.code}
+            </div>
+            <p className="text-xs text-slate-500 mb-4 leading-relaxed">
+              Tick the levels this programme offers. Mark one as <strong>Final</strong> —
+              students at that level will be graduated instead of promoted further.
+            </p>
+
+            {loadingProgLevels ? (
+              <div className="animate-pulse space-y-2">
+                {[1,2,3].map(i => <div key={i} className="h-10 bg-slate-100 rounded" />)}
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {allLevels.map(level => {
+                  const assigned = !!assignedMap[level.id]
+                  const isFinal  = assignedMap[level.id]?.is_final
+
+                  return (
+                    <div key={level.id}
+                      className={clsx(
+                        'flex items-center justify-between px-4 py-2.5 rounded-lg border transition-colors',
+                        assigned
+                          ? 'border-teal-200 bg-teal-50/50'
+                          : 'border-slate-100 bg-white hover:border-slate-200'
+                      )}>
+
+                      {/* Left — checkbox + level code */}
+                      <label className="flex items-center gap-3 cursor-pointer flex-1">
+                        <input
+                          type="checkbox"
+                          checked={assigned}
+                          disabled={isBusy}
+                          onChange={() => toggleLevel(level)}
+                          className="w-4 h-4 accent-teal-500"
+                        />
+                        <span className={clsx(
+                          'font-bold text-sm px-2.5 py-0.5 rounded',
+                          assigned ? 'bg-teal-500 text-white' : 'bg-slate-100 text-slate-500'
+                        )}>
+                          {level.code}
+                        </span>
+                        {assigned && (
+                          <span className="text-xs text-teal-600 font-medium">Assigned</span>
+                        )}
+                      </label>
+
+                      {/* Right — Final level toggle */}
+                      {assigned && (
+                        <button
+                          onClick={() => toggleFinal(level)}
+                          disabled={isBusy}
+                          title={isFinal ? 'Mark as not final' : 'Mark as final level'}
+                          className={clsx(
+                            'flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full border transition-colors',
+                            isFinal
+                              ? 'bg-gold/15 border-gold/40 text-gold-dark hover:bg-gold/25'
+                              : 'bg-white border-slate-200 text-slate-400 hover:border-slate-300 hover:text-slate-600'
+                          )}>
+                          {isFinal ? '★ Final Level' : '☆ Set as Final'}
+                        </button>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+
+            {progLevels.length === 0 && !loadingProgLevels && (
+              <div className="alert-warn flex gap-2 mt-3">
+                <AlertTriangle size={14} className="flex-shrink-0 mt-0.5" />
+                <span>No levels assigned yet. Tick the levels this programme offers above.</span>
+              </div>
+            )}
           </div>
-        </form>
+        </div>
+
+        <div className="modal-footer pt-0">
+          <button onClick={onClose} className="btn-secondary">Done</button>
+        </div>
       </div>
     </div>
   )
@@ -342,11 +481,18 @@ function ProgrammesTab() {
                     <div className="flex gap-1 flex-wrap">
                       {p.levels?.length > 0
                         ? p.levels.map(pl => (
-                            <span key={pl.id} className="badge badge-blue text-xs">
+                            <span key={pl.id}
+                              className={clsx(
+                                'inline-flex items-center gap-1 px-2 py-0.5 text-xs font-bold rounded',
+                                pl.is_final
+                                  ? 'bg-gold/20 text-gold-dark border border-gold/40'
+                                  : 'bg-teal-50 text-teal-700 border border-teal-200'
+                              )}>
                               {pl.level_code}
+                              {pl.is_final && <span className="text-gold-dark">★</span>}
                             </span>
                           ))
-                        : <span className="text-slate-300 text-xs">No levels assigned</span>
+                        : <span className="text-xs text-slate-300 italic">No levels — click Edit</span>
                       }
                     </div>
                   </td>

@@ -11,11 +11,14 @@ export const getEligibleStudents = (yearId, programmeId, levelId) =>
   })
 
 // ── Programmes & Levels ─────────────────────────────────────────
-export const getProgrammes    = ()        => api.get('/academic/programmes/')
-export const createProgramme  = (data)    => api.post('/academic/programmes/', data)
-export const updateProgramme  = (id, d)   => api.patch(`/academic/programmes/${id}/`, d)
-export const deleteProgramme  = (id)      => api.delete(`/academic/programmes/${id}/`)
-export const getLevels        = ()        => api.get('/academic/levels/')
+export const getProgrammes       = ()        => api.get('/academic/programmes/')
+export const createProgramme     = (data)    => api.post('/academic/programmes/', data)
+export const updateProgramme     = (id, d)   => api.patch(`/academic/programmes/${id}/`, d)
+export const deleteProgramme     = (id)      => api.delete(`/academic/programmes/${id}/`)
+export const getLevels           = ()        => api.get('/academic/levels/')
+export const getProgrammeLevels  = (progId)  => api.get('/academic/programme-levels/', { params: { programme: progId } })
+export const addProgrammeLevel   = (data)    => api.post('/academic/programme-levels/', data)
+export const removeProgrammeLevel= (id)      => api.delete(`/academic/programme-levels/${id}/`)
 
 // ── Classes ─────────────────────────────────────────────────────
 export const getClasses  = (yearId) => api.get('/academic/classes/', { params: yearId ? { year_id: yearId } : {} })

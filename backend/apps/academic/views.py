@@ -94,6 +94,44 @@ class ProgrammeViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAdminOrDOS]
 
 
+# ── Programme Level ───────────────────────────────────────────
+class ProgrammeLevelViewSet(viewsets.ModelViewSet):
+    """
+    Manage which levels belong to a programme.
+    POST   /api/academic/programme-levels/        → add a level to a programme
+    DELETE /api/academic/programme-levels/{id}/   → remove a level from a programme
+    GET    /api/academic/programme-levels/?programme={id} → list levels for a programme
+    """
+    permission_classes = [IsAdminOrDOS]
+
+    def get_queryset(self):
+        from .models import ProgrammeLevel
+        qs = ProgrammeLevel.objects.select_related('programme', 'level').all()
+        programme_id = self.request.query_params.get('programme')
+        if programme_id:
+            qs = qs.filter(programme_id=programme_id)
+        return qs
+
+    def get_serializer_class(self):
+        from .serializers import ProgrammeLevelSerializer
+        return ProgrammeLevelSerializer
+
+    def destroy(self, request, *args, **kwargs):
+        from .models import ClassDefinition
+        instance = self.get_object()
+        # Block removal if classes already use this programme+level
+        in_use = ClassDefinition.objects.filter(
+            programme=instance.programme,
+            level=instance.level,
+        ).exists()
+        if in_use:
+            return Response(
+                {'detail': f'Cannot remove {instance.level.code} — classes using this level exist. Delete those classes first.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return super().destroy(request, *args, **kwargs)
+
+
 # ── Level ─────────────────────────────────────────────────────
 class LevelViewSet(viewsets.ReadOnlyModelViewSet):
     queryset           = Level.objects.all()
