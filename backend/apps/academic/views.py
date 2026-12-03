@@ -442,3 +442,283 @@ class MarkViewSet(viewsets.ModelViewSet):
             return Response({'detail': 'assessment_id is required.'}, status=400)
         calculate_positions(assessment_id)
         return Response({'detail': 'Positions recalculated.'})
+
+
+# ── Class Results (teacher marks + ranking + SMS) ─────────────
+class ClassResultsViewSet(viewsets.ViewSet):
+    """
+    A single viewset that powers the teacher marks/results/SMS page.
+
+    GET  /api/academic/class-results/programmes/
+         → all programmes (with levels) accessible to this user
+
+    GET  /api/academic/class-results/class-students/?class_id=X&assessment_id=Y
+         → enrolments for class X with their marks for assessment Y
+
+    POST /api/academic/class-results/save-marks/
+         → { assessment_id, marks: [{student_id, mark_value}] }
+         → saves marks + auto-recalculates positions
+
+    POST /api/academic/class-results/send-sms/
+         → { assessment_id, student_ids: [1,2,3] }
+         → sends SMS to guardians of selected students
+    """
+    permission_classes = [IsTeacherOrAbove]
+
+    @action(detail=False, methods=['get'], url_path='programmes')
+    def programmes(self, request):
+        from .models import Programme, TeacherClass, ClassDefinition
+        from .serializers import ProgrammeSerializer
+
+        user = request.user
+        if user.is_teacher:
+            # Only programmes where this teacher has at least one class assignment
+            assigned_class_ids = TeacherClass.objects.filter(
+                teacher__user=user
+            ).values_list('class_def_id', flat=True)
+            programme_ids = ClassDefinition.objects.filter(
+                id__in=assigned_class_ids
+            ).values_list('programme_id', flat=True).distinct()
+            progs = Programme.objects.filter(id__in=programme_ids, is_active=True).prefetch_related('levels__level')
+        else:
+            progs = Programme.objects.filter(is_active=True).prefetch_related('levels__level')
+
+        serializer = ProgrammeSerializer(progs, many=True)
+        return Response(serializer.data)
+
+    @action(detail=False, methods=['get'], url_path='class-students')
+    def class_students(self, request):
+        from .models import Enrolment, Assessment, Mark, ClassDefinition
+        from django.utils import timezone
+
+        class_id = request.query_params.get('class_id')
+        assessment_id = request.query_params.get('assessment_id')
+
+        if not class_id:
+            return Response({'detail': 'class_id is required.'}, status=400)
+
+        # Permission check for teachers
+        user = request.user
+        if user.is_teacher:
+            assigned = TeacherClass.objects.filter(
+                teacher__user=user, class_def_id=class_id
+            ).exists()
+            if not assigned:
+                return Response({'detail': 'You are not assigned to this class.'}, status=403)
+
+        # Get or auto-create an assessment for this class
+        class_def = ClassDefinition.objects.select_related('programme', 'level').get(pk=class_id)
+
+        if assessment_id:
+            try:
+                assessment = Assessment.objects.get(pk=assessment_id, class_def_id=class_id)
+            except Assessment.DoesNotExist:
+                return Response({'detail': 'Assessment not found.'}, status=404)
+        else:
+            # Get the most recent open assessment, or create one
+            assessment = Assessment.objects.filter(
+                class_def_id=class_id, status__in=['open', 'draft']
+            ).order_by('-created_at').first()
+
+            if not assessment:
+                assessment = Assessment.objects.create(
+                    class_def_id = class_id,
+                    name         = f'{class_def} — {timezone.now().year} Assessment',
+                    max_mark     = 100,
+                    status       = 'open',
+                    created_by   = request.user,
+                )
+
+        # Get enrolments with marks
+        enrolments = Enrolment.objects.filter(
+            class_def_id=class_id, status='active'
+        ).select_related('student').order_by('student__full_name')
+
+        marks_map = {
+            m.student_id: m
+            for m in Mark.objects.filter(assessment=assessment)
+        }
+
+        students = []
+        for enrolment in enrolments:
+            mark_obj = marks_map.get(enrolment.student_id)
+            # Get primary guardian
+            guardian = None
+            sg = enrolment.student.guardians.select_related('guardian').filter(is_primary_contact=True).first()
+            if sg:
+                guardian = {'name': sg.guardian.full_name, 'phone': sg.guardian.phone}
+
+            students.append({
+                'student_id':     enrolment.student.id,
+                'student_number': enrolment.student.student_number,
+                'full_name':      enrolment.student.full_name,
+                'gender':         enrolment.student.gender,
+                'mark_id':        mark_obj.id if mark_obj else None,
+                'mark_value':     float(mark_obj.mark_value) if mark_obj and mark_obj.mark_value is not None else None,
+                'position':       mark_obj.position if mark_obj else None,
+                'has_guardian':   guardian is not None,
+                'guardian_phone': guardian['phone'] if guardian else None,
+            })
+
+        return Response({
+            'assessment_id':   assessment.id,
+            'assessment_name': assessment.name,
+            'class_id':        class_def.id,
+            'class_label':     str(class_def),
+            'students':        students,
+        })
+
+    @action(detail=False, methods=['post'], url_path='save-marks')
+    def save_marks(self, request):
+        from .models import Assessment, Mark
+        from django.utils import timezone as tz
+
+        assessment_id = request.data.get('assessment_id')
+        marks_data    = request.data.get('marks', [])
+
+        if not assessment_id:
+            return Response({'detail': 'assessment_id is required.'}, status=400)
+
+        assessment = Assessment.objects.get(pk=assessment_id)
+
+        # Permission check
+        user = request.user
+        if user.is_teacher:
+            assigned = TeacherClass.objects.filter(
+                teacher__user=user, class_def=assessment.class_def
+            ).exists()
+            if not assigned:
+                return Response({'detail': 'Not assigned to this class.'}, status=403)
+
+        from django.db import transaction
+        with transaction.atomic():
+            for entry in marks_data:
+                student_id = entry.get('student_id')
+                raw_val    = entry.get('mark_value')
+                mark_value = float(raw_val) if raw_val is not None and raw_val != '' else None
+
+                if mark_value is not None and not (0 <= mark_value <= 100):
+                    return Response(
+                        {'detail': f'Mark {mark_value} is out of range (0–100).'},
+                        status=400
+                    )
+
+                mark, created = Mark.objects.update_or_create(
+                    assessment_id=assessment_id,
+                    student_id=student_id,
+                    defaults={
+                        'mark_value':     mark_value,
+                        'entered_by':     request.user,
+                        'last_updated_by': request.user,
+                        'last_updated_at': tz.now(),
+                        'approval_status': 'submitted',
+                    },
+                )
+
+        # Auto-recalculate positions after saving
+        calculate_positions(assessment_id)
+        return Response({'detail': 'Marks saved and positions recalculated.'})
+
+    @action(detail=False, methods=['post'], url_path='send-sms')
+    def send_sms(self, request):
+        from .models import Assessment, Mark, StudentGuardian
+        from apps.sms.models import SMSLog, SMSTemplate
+        from apps.sms.services import build_message
+        import uuid
+        from django.utils import timezone as tz
+
+        assessment_id = request.data.get('assessment_id')
+        student_ids   = request.data.get('student_ids', [])
+
+        if not assessment_id:
+            return Response({'detail': 'assessment_id is required.'}, status=400)
+        if not student_ids:
+            return Response({'detail': 'No students selected.'}, status=400)
+
+        assessment = Assessment.objects.select_related('class_def').get(pk=assessment_id)
+        template   = SMSTemplate.objects.filter(is_active=True).order_by('-created_at').first()
+
+        if not template:
+            return Response(
+                {'detail': 'No SMS template configured. Please add one in the SMS settings.'},
+                status=400
+            )
+
+        batch_ref = str(uuid.uuid4())
+        sent = failed = skipped = 0
+
+        for student_id in student_ids:
+            mark_obj = Mark.objects.filter(
+                assessment=assessment, student_id=student_id,
+                mark_value__isnull=False
+            ).first()
+
+            if not mark_obj:
+                skipped += 1
+                continue
+
+            guardian_links = StudentGuardian.objects.filter(
+                student_id=student_id
+            ).select_related('guardian')
+
+            primary = guardian_links.filter(is_primary_contact=True).first() or guardian_links.first()
+            if not primary or not primary.guardian.phone:
+                skipped += 1
+                continue
+
+            guardian = primary.guardian
+            # Avoid duplicate sends
+            already_sent = SMSLog.objects.filter(
+                assessment=assessment,
+                student_id=student_id,
+                guardian=guardian,
+                status__in=[SMSLog.STATUS_SENT, SMSLog.STATUS_DELIVERED],
+            ).exists()
+            if already_sent:
+                skipped += 1
+                continue
+
+            message = build_message(
+                template,
+                student_name=mark_obj.student.full_name,
+                class_name=str(assessment.class_def),
+                mark=mark_obj.mark_value,
+                position=mark_obj.position or 0,
+            )
+
+            log = SMSLog.objects.create(
+                assessment=assessment,
+                student_id=student_id,
+                guardian=guardian,
+                template=template,
+                message_text=message,
+                phone_number=guardian.phone,
+                send_batch_ref=batch_ref,
+                sent_by=request.user,
+            )
+
+            try:
+                import requests as req_lib
+                resp = req_lib.post(
+                    settings.SMS_PROVIDER_URL,
+                    json={'to': guardian.phone, 'message': message, 'sender_id': settings.SMS_SENDER_ID},
+                    headers={'Authorization': f'Bearer {settings.SMS_PROVIDER_API_KEY}'},
+                    timeout=10,
+                )
+                resp.raise_for_status()
+                log.status = SMSLog.STATUS_SENT
+                log.sent_at = tz.now()
+                log.provider_msg_id = resp.json().get('message_id', '')
+                sent += 1
+            except Exception:
+                log.status = SMSLog.STATUS_FAILED
+                failed += 1
+
+            log.save()
+
+        return Response({
+            'detail': f'Sent: {sent}, Failed: {failed}, Skipped (no mark/guardian): {skipped}',
+            'sent': sent, 'failed': failed, 'skipped': skipped,
+            'batch_ref': batch_ref,
+        })
+

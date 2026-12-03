@@ -4,7 +4,7 @@ import useAuthStore from '@/store/authStore'
 import {
   LayoutDashboard, CalendarDays, BookOpen, Users, TrendingUp,
   ClipboardList, MessageSquare, LogOut, Menu, X, Bell,
-  GraduationCap, UserCheck, UserCog, FileText, Image,
+  GraduationCap, UserCheck, UserCog, FileText, Image, Award,
   ChevronRight,
 } from 'lucide-react'
 import clsx from 'clsx'
@@ -22,6 +22,7 @@ const NAV_GROUPS = [
     items: [
       { label: 'Academic Years',  to: '/staff/academic-years',    icon: CalendarDays },
       { label: 'Classes',         to: '/staff/classes',           icon: BookOpen },
+      { label: 'Marks & Results', to: '/staff/marks-results',     icon: Award },
       { label: 'Assessments',     to: '/staff/assessments',       icon: ClipboardList },
     ],
   },

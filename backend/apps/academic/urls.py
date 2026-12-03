@@ -6,6 +6,7 @@ from .views import (
     StudentViewSet, ParentGuardianViewSet, EnrolmentViewSet,
     PromotionViewSet,
     AssessmentViewSet, MarkViewSet,
+    ClassResultsViewSet,
 )
 
 router = DefaultRouter()
@@ -22,5 +23,6 @@ router.register('enrolments',        EnrolmentViewSet,       basename='enrolment
 router.register('promotions',        PromotionViewSet,       basename='promotion')
 router.register('assessments',       AssessmentViewSet,      basename='assessment')
 router.register('marks',             MarkViewSet,            basename='mark')
+router.register('class-results',     ClassResultsViewSet,    basename='class-results')
 
 urlpatterns = router.urls
