@@ -21,8 +21,8 @@ function SubjectModal({ item, onClose }) {
   const { data: progsData } = useQuery({ queryKey: ['programmes'], queryFn: getProgrammes })
   const programmes = progsData?.data?.results || progsData?.data || []
 
-  // Current programme IDs for this subject
-  const defaultProgIds = item?.programmes || []
+  // Current programme IDs for this subject — ensure they are integers
+  const defaultProgIds = (item?.programmes || []).map(id => parseInt(id))
 
   const { register, handleSubmit, control, formState: { errors } } = useForm({
     defaultValues: {
@@ -40,8 +40,8 @@ function SubjectModal({ item, onClose }) {
         name:        data.name.trim(),
         code:        data.code?.trim() || '',
         description: data.description?.trim() || '',
-        is_active:   data.is_active,
-        programmes:  data.programmes.map(id => parseInt(id)),
+        is_active:   data.is_active === true || data.is_active === 'true',
+        programmes:  (data.programmes || []).map(id => parseInt(id)).filter(Boolean),
       }
       return isEdit
         ? api.patch(`/academic/subjects/${item.id}/`, payload)
@@ -52,7 +52,17 @@ function SubjectModal({ item, onClose }) {
       toast.success(isEdit ? 'Subject updated.' : 'Subject added.')
       onClose()
     },
-    onError: (err) => toast.error(err?.response?.data?.detail || err?.response?.data?.name?.[0] || 'Save failed.'),
+    onError: (err) => {
+      const d = err?.response?.data
+      // Show the actual backend error field by field
+      if (d && typeof d === 'object') {
+        const firstKey = Object.keys(d)[0]
+        const msg = Array.isArray(d[firstKey]) ? d[firstKey][0] : d[firstKey]
+        toast.error(`${firstKey}: ${msg}`)
+      } else {
+        toast.error('Save failed.')
+      }
+    },
   })
 
   return (
@@ -122,7 +132,7 @@ function SubjectModal({ item, onClose }) {
                       </p>
                     )}
                     {programmes.map(p => {
-                      const checked = field.value?.includes(p.id) || field.value?.includes(String(p.id))
+                      const checked = (field.value || []).map(id => parseInt(id)).includes(p.id)
                       return (
                         <label key={p.id}
                           className={clsx(
@@ -134,11 +144,11 @@ function SubjectModal({ item, onClose }) {
                             className="w-4 h-4 accent-teal-500"
                             checked={checked}
                             onChange={e => {
-                              const current = [...(field.value || [])]
+                              const current = (field.value || []).map(id => parseInt(id))
                               if (e.target.checked) {
                                 field.onChange([...current, p.id])
                               } else {
-                                field.onChange(current.filter(id => parseInt(id) !== p.id))
+                                field.onChange(current.filter(id => id !== p.id))
                               }
                             }}
                           />
