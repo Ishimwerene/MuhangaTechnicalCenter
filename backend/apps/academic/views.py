@@ -493,7 +493,6 @@ class MarkViewSet(viewsets.ModelViewSet):
 
 # ── Subject ───────────────────────────────────────────────────
 class SubjectViewSet(viewsets.ModelViewSet):
-    queryset           = Subject.objects.all()
     serializer_class   = SubjectSerializer
     permission_classes = [IsAdminOrDOS]
 
@@ -501,6 +500,13 @@ class SubjectViewSet(viewsets.ModelViewSet):
         if self.action in ('list', 'retrieve'):
             return [IsTeacherOrAbove()]
         return [IsAdminOrDOS()]
+
+    def get_queryset(self):
+        qs = Subject.objects.prefetch_related('programmes').all()
+        programme_id = self.request.query_params.get('programme')
+        if programme_id:
+            qs = qs.filter(programmes__id=programme_id)
+        return qs
 
 
 class SubjectAssignmentViewSet(viewsets.ModelViewSet):

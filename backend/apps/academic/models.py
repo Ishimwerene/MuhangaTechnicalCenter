@@ -218,9 +218,15 @@ class StudentGuardian(models.Model):
 # ─────────────────────────────────────────────────────────────
 class Subject(models.Model):
     """A subject or module that can be taught in a class."""
-    name        = models.CharField(max_length=150)          # e.g. "Web Development"
-    code        = models.CharField(max_length=30, blank=True) # e.g. "WD101"
+    name        = models.CharField(max_length=150)
+    code        = models.CharField(max_length=30, blank=True)
     description = models.TextField(blank=True)
+    programmes  = models.ManyToManyField(
+        'Programme',
+        blank=True,
+        related_name='subjects',
+        help_text='Programmes that offer this subject. A subject can belong to multiple programmes.',
+    )
     is_active   = models.BooleanField(default=True)
     created_at  = models.DateTimeField(auto_now_add=True)
 

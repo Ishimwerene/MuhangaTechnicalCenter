@@ -13,10 +13,35 @@ from .models import (
 
 # ── Subject ───────────────────────────────────────────────────
 class SubjectSerializer(serializers.ModelSerializer):
+    programmes      = serializers.PrimaryKeyRelatedField(
+        many=True, queryset=Programme.objects.all(), required=False
+    )
+    programme_names = serializers.SerializerMethodField()
+
     class Meta:
         model  = Subject
-        fields = ['id', 'name', 'code', 'description', 'is_active', 'created_at']
+        fields = ['id', 'name', 'code', 'description', 'is_active',
+                  'programmes', 'programme_names', 'created_at']
         read_only_fields = ['created_at']
+
+    def get_programme_names(self, obj):
+        return [{'id': p.id, 'code': p.code, 'name': p.name}
+                for p in obj.programmes.all()]
+
+    def create(self, validated_data):
+        programmes = validated_data.pop('programmes', [])
+        subject    = Subject.objects.create(**validated_data)
+        subject.programmes.set(programmes)
+        return subject
+
+    def update(self, instance, validated_data):
+        programmes = validated_data.pop('programmes', None)
+        for attr, value in validated_data.items():
+            setattr(instance, attr, value)
+        instance.save()
+        if programmes is not None:
+            instance.programmes.set(programmes)
+        return instance
 
 
 class SubjectAssignmentSerializer(serializers.ModelSerializer):
