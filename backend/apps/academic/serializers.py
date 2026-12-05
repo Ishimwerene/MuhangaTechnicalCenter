@@ -21,6 +21,7 @@ class SubjectSerializer(serializers.ModelSerializer):
     class Meta:
         model  = Subject
         fields = ['id', 'name', 'code', 'description', 'is_active',
+                  'max_marks', 'mark_mode',
                   'programmes', 'programme_names', 'created_at']
         read_only_fields = ['created_at']
 

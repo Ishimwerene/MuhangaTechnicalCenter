@@ -30,6 +30,8 @@ function SubjectModal({ item, onClose }) {
       code:        item?.code        || '',
       description: item?.description || '',
       is_active:   item?.is_active   !== false,
+      max_marks:   item?.max_marks   || 100,
+      mark_mode:   item?.mark_mode   || 'direct',
       programmes:  defaultProgIds,
     },
   })
@@ -41,6 +43,8 @@ function SubjectModal({ item, onClose }) {
         code:        data.code?.trim() || '',
         description: data.description?.trim() || '',
         is_active:   data.is_active === true || data.is_active === 'true',
+        max_marks:   parseInt(data.max_marks) || 100,
+        mark_mode:   data.mark_mode || 'direct',
         programmes:  (data.programmes || []).map(id => parseInt(id)).filter(Boolean),
       }
       return isEdit
@@ -113,6 +117,26 @@ function SubjectModal({ item, onClose }) {
               <textarea rows={2} className="input resize-none"
                 placeholder="Brief description…"
                 {...register('description')} />
+            </div>
+
+            {/* Max Marks + Mark Mode */}
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="field-label">Maximum Marks *</label>
+                <input type="number" min={1} max={1000} className="input"
+                  {...register('max_marks', { required: true, min: 1 })} />
+                <p className="text-xs text-slate-400 mt-1">Total marks for this subject (e.g. 100, 120, 80)</p>
+              </div>
+              <div>
+                <label className="field-label">Mark Recording Mode</label>
+                <select className="input" {...register('mark_mode')}>
+                  <option value="direct">Direct Total</option>
+                  <option value="components">Component Marks</option>
+                </select>
+                <p className="text-xs text-slate-400 mt-1">
+                  {`Direct: teacher enters one final mark. Components: CAT + Exam + etc.`}
+                </p>
+              </div>
             </div>
 
             {/* Programmes (multi-select checkboxes) */}
@@ -438,6 +462,8 @@ export default function Subjects() {
                 <tr>
                   <th>Subject Name</th>
                   <th>Code</th>
+                  <th>Max Marks</th>
+                  <th>Mode</th>
                   <th>Programmes</th>
                   <th>Status</th>
                   <th></th>
@@ -456,6 +482,16 @@ export default function Subjects() {
                       {s.code
                         ? <span className="flex items-center gap-1 text-slate-500 font-mono text-xs"><Hash size={11} />{s.code}</span>
                         : <span className="text-slate-300">—</span>
+                      }
+                    </td>
+                    <td>
+                      <span className="font-bold text-navy">{s.max_marks ?? 100}</span>
+                      <span className="text-xs text-slate-400 ml-1">marks</span>
+                    </td>
+                    <td>
+                      {s.mark_mode === 'components'
+                        ? <span className="badge badge-blue text-xs">Components</span>
+                        : <span className="badge badge-slate text-xs">Direct</span>
                       }
                     </td>
                     <td>

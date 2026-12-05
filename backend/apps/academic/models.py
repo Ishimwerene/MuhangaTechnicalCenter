@@ -218,14 +218,23 @@ class StudentGuardian(models.Model):
 # ─────────────────────────────────────────────────────────────
 class Subject(models.Model):
     """A subject or module that can be taught in a class."""
+
+    MODE_DIRECT     = 'direct'      # Teacher enters one final total mark
+    MODE_COMPONENTS = 'components'  # Teacher enters multiple components, system totals
+    MODE_CHOICES = [
+        (MODE_DIRECT,     'Direct Total — enter one final mark'),
+        (MODE_COMPONENTS, 'Component Marks — enter parts, system calculates total'),
+    ]
+
     name        = models.CharField(max_length=150)
     code        = models.CharField(max_length=30, blank=True)
     description = models.TextField(blank=True)
+    max_marks   = models.PositiveSmallIntegerField(default=100,
+                    help_text='Maximum total marks for this subject (e.g. 100, 120, 80)')
+    mark_mode   = models.CharField(max_length=20, choices=MODE_CHOICES, default=MODE_DIRECT)
     programmes  = models.ManyToManyField(
-        'Programme',
-        blank=True,
-        related_name='subjects',
-        help_text='Programmes that offer this subject. A subject can belong to multiple programmes.',
+        'Programme', blank=True, related_name='subjects',
+        help_text='Programmes that offer this subject.',
     )
     is_active   = models.BooleanField(default=True)
     created_at  = models.DateTimeField(auto_now_add=True)
@@ -350,6 +359,12 @@ class Assessment(models.Model):
     assessment_date = models.DateField(null=True, blank=True)
     max_mark        = models.PositiveSmallIntegerField(default=100)
     status          = models.CharField(max_length=15, choices=STATUS_CHOICES, default=STATUS_DRAFT)
+    # For subject assessments: subject teacher submits to class teacher for approval
+    submitted_to    = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True,
+        on_delete=models.SET_NULL, related_name='assessments_to_review'
+    )
+    submitted_at    = models.DateTimeField(null=True, blank=True)
     created_by      = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     created_at      = models.DateTimeField(auto_now_add=True)
 
@@ -388,3 +403,26 @@ class Mark(models.Model):
 
     def __str__(self):
         return f'{self.student} – {self.assessment}: {self.mark_value}'
+
+
+# ─────────────────────────────────────────────────────────────
+# MARK COMPONENTS  (for Mode B — component marks)
+# ─────────────────────────────────────────────────────────────
+class MarkComponent(models.Model):
+    """
+    A single component of a student's mark in a subject.
+    Example: CAT 28/40, Exam 55/80, Assignment 18/30
+    The sum of all components = final mark_value on Mark.
+    """
+    mark        = models.ForeignKey(Mark, on_delete=models.CASCADE, related_name='components')
+    component   = models.CharField(max_length=100)   # e.g. "CAT", "Exam", "Assignment"
+    score       = models.DecimalField(max_digits=6, decimal_places=2)
+    out_of      = models.DecimalField(max_digits=6, decimal_places=2)
+    entered_by  = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    entered_at  = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'mark_component'
+
+    def __str__(self):
+        return f'{self.mark.student} – {self.component}: {self.score}/{self.out_of}'

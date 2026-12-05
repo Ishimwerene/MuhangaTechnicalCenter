@@ -589,12 +589,167 @@ class ClassResultsViewSet(viewsets.ViewSet):
                 'subject_id':    a.subject.id,
                 'subject_name':  a.subject.name,
                 'subject_code':  a.subject.code,
+                'max_marks':     a.subject.max_marks,
+                'mark_mode':     a.subject.mark_mode,
                 'class_id':      a.class_def.id,
                 'class_label':   str(a.class_def),
                 'year_label':    a.class_def.academic_year.label,
                 'assessment_id': assessment.id if assessment else None,
+                'assessment_status': assessment.status if assessment else None,
             })
         return Response(result)
+
+    @action(detail=False, methods=['get'], url_path='pending-reviews')
+    def pending_reviews(self, request):
+        """
+        For class teachers: returns all subject assessments submitted
+        to them for review (status=submitted, submitted_to=this user).
+        """
+        user = request.user
+        assessments = Assessment.objects.filter(
+            submitted_to=user, status=Assessment.STATUS_OPEN,
+        ).select_related('class_def', 'subject_ref', 'created_by')
+
+        result = []
+        for a in assessments:
+            marks_count = a.marks.filter(mark_value__isnull=False).count()
+            student_count = a.class_def.enrolments.filter(status='active').count()
+            result.append({
+                'assessment_id':   a.id,
+                'assessment_name': a.name,
+                'subject_name':    a.subject_ref.name if a.subject_ref else a.subject,
+                'subject_code':    a.subject_ref.code if a.subject_ref else '',
+                'max_marks':       a.subject_ref.max_marks if a.subject_ref else a.max_mark,
+                'mark_mode':       a.subject_ref.mark_mode if a.subject_ref else 'direct',
+                'class_id':        a.class_def.id,
+                'class_label':     str(a.class_def),
+                'submitted_at':    a.submitted_at.isoformat() if a.submitted_at else None,
+                'submitted_by':    a.created_by.full_name,
+                'marks_entered':   marks_count,
+                'student_count':   student_count,
+            })
+        return Response(result)
+
+    @action(detail=False, methods=['post'], url_path='submit-to-class-teacher')
+    def submit_to_class_teacher(self, request):
+        """
+        Subject teacher submits marks to the class teacher for review.
+        POST { assessment_id }
+        Finds the class teacher for the class and sets submitted_to.
+        """
+        from django.utils import timezone as tz
+        assessment_id = request.data.get('assessment_id')
+        if not assessment_id:
+            return Response({'detail': 'assessment_id is required.'}, status=400)
+
+        assessment = Assessment.objects.select_related('class_def').get(pk=assessment_id)
+
+        # Find the class teacher for this class
+        class_teacher_assignment = TeacherClass.objects.filter(
+            class_def=assessment.class_def, is_class_teacher=True
+        ).select_related('teacher__user').first()
+
+        if not class_teacher_assignment:
+            return Response({'detail': 'No class teacher assigned to this class yet. Ask an administrator to assign a class teacher.'}, status=400)
+
+        class_teacher_user = class_teacher_assignment.teacher.user
+
+        assessment.status       = Assessment.STATUS_OPEN
+        assessment.submitted_to = class_teacher_user
+        assessment.submitted_at = tz.now()
+        assessment.save(update_fields=['status', 'submitted_to', 'submitted_at'])
+
+        return Response({
+            'detail': f'Marks submitted to class teacher {class_teacher_user.full_name} for review.',
+            'submitted_to': class_teacher_user.full_name,
+        })
+
+    @action(detail=False, methods=['post'], url_path='approve-subject-marks')
+    def approve_subject_marks(self, request):
+        """
+        Class teacher approves subject marks (recalculates positions, marks as approved).
+        POST { assessment_id }
+        """
+        assessment_id = request.data.get('assessment_id')
+        if not assessment_id:
+            return Response({'detail': 'assessment_id is required.'}, status=400)
+
+        assessment = Assessment.objects.get(pk=assessment_id)
+
+        # Verify this user is the submitted_to teacher
+        if assessment.submitted_to != request.user and not request.user.role in ('system_admin', 'school_admin', 'dos'):
+            return Response({'detail': 'You are not authorised to approve these marks.'}, status=403)
+
+        calculate_positions(assessment_id)
+        assessment.status = Assessment.STATUS_PUBLISHED
+        assessment.save(update_fields=['status'])
+
+        return Response({'detail': 'Marks approved and published. You can now send SMS.'})
+
+    @action(detail=False, methods=['post'], url_path='save-component-marks')
+    def save_component_marks(self, request):
+        """
+        Save component marks for a student (Mode B).
+        POST {
+          assessment_id,
+          student_id,
+          components: [{component: "CAT", score: 28, out_of: 40}, ...]
+        }
+        System sums components → saves total to Mark.mark_value.
+        """
+        from .models import MarkComponent
+        from django.db import transaction
+        from django.utils import timezone as tz
+
+        assessment_id = request.data.get('assessment_id')
+        student_id    = request.data.get('student_id')
+        components    = request.data.get('components', [])
+
+        if not assessment_id or not student_id:
+            return Response({'detail': 'assessment_id and student_id are required.'}, status=400)
+
+        assessment = Assessment.objects.get(pk=assessment_id)
+        max_marks  = assessment.subject_ref.max_marks if assessment.subject_ref else assessment.max_mark
+
+        with transaction.atomic():
+            mark, _ = Mark.objects.get_or_create(
+                assessment_id=assessment_id,
+                student_id=student_id,
+                defaults={
+                    'entered_by':     request.user,
+                    'approval_status': Mark.APPROVAL_DRAFT,
+                },
+            )
+
+            # Delete old components for this mark
+            MarkComponent.objects.filter(mark=mark).delete()
+
+            total = 0
+            for comp in components:
+                score  = float(comp.get('score', 0))
+                out_of = float(comp.get('out_of', 0))
+                if out_of <= 0:
+                    continue
+                MarkComponent.objects.create(
+                    mark=mark,
+                    component=comp.get('component', ''),
+                    score=score,
+                    out_of=out_of,
+                    entered_by=request.user,
+                )
+                total += score
+
+            # Validate total doesn't exceed max_marks
+            if total > max_marks:
+                raise ValueError(f'Total {total} exceeds subject maximum {max_marks}.')
+
+            mark.mark_value      = total
+            mark.last_updated_by = request.user
+            mark.last_updated_at = tz.now()
+            mark.approval_status = Mark.APPROVAL_SUBMITTED
+            mark.save()
+
+        return Response({'detail': f'Components saved. Total: {total}/{max_marks}', 'total': total})
 
     @action(detail=False, methods=['get'], url_path='programmes')
     def programmes(self, request):
