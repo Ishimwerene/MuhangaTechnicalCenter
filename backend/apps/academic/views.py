@@ -160,9 +160,16 @@ class ClassDefinitionViewSet(viewsets.ModelViewSet):
         qs = ClassDefinition.objects.select_related(
             'academic_year', 'programme', 'level'
         ).all()
-        year_id       = self.request.query_params.get('year_id')
-        programme_id  = self.request.query_params.get('programme_id')
-        level_id      = self.request.query_params.get('level_id')
+        user = self.request.user
+        # Teachers only see their assigned classes
+        if hasattr(user, 'is_teacher') and user.is_teacher:
+            assigned_class_ids = TeacherClass.objects.filter(
+                teacher__user=user
+            ).values_list('class_def_id', flat=True)
+            qs = qs.filter(id__in=assigned_class_ids)
+        year_id      = self.request.query_params.get('year_id')
+        programme_id = self.request.query_params.get('programme_id')
+        level_id     = self.request.query_params.get('level_id')
         if year_id:
             qs = qs.filter(academic_year_id=year_id)
         if programme_id:
@@ -505,24 +512,59 @@ class ClassResultsViewSet(viewsets.ViewSet):
 
     @action(detail=False, methods=['get'], url_path='programmes')
     def programmes(self, request):
-        from .models import Programme, TeacherClass, ClassDefinition
-        from .serializers import ProgrammeSerializer
+        from .models import Programme, TeacherClass, ClassDefinition, ProgrammeLevel
+        from .serializers import ProgrammeLevelSerializer
 
         user = request.user
         if user.is_teacher:
-            # Only programmes where this teacher has at least one class assignment
+            # Get the specific class IDs this teacher is assigned to
             assigned_class_ids = TeacherClass.objects.filter(
                 teacher__user=user
             ).values_list('class_def_id', flat=True)
-            programme_ids = ClassDefinition.objects.filter(
-                id__in=assigned_class_ids
-            ).values_list('programme_id', flat=True).distinct()
-            progs = Programme.objects.filter(id__in=programme_ids, is_active=True).prefetch_related('levels__level')
-        else:
-            progs = Programme.objects.filter(is_active=True).prefetch_related('levels__level')
 
-        serializer = ProgrammeSerializer(progs, many=True)
-        return Response(serializer.data)
+            # Get the programme+level combinations the teacher actually has classes in
+            assigned_classes = ClassDefinition.objects.filter(
+                id__in=assigned_class_ids
+            ).values('programme_id', 'level_id').distinct()
+
+            programme_ids = set(c['programme_id'] for c in assigned_classes)
+            # Build a map: programme_id → set of level_ids teacher is assigned to
+            teacher_level_map = {}
+            for c in assigned_classes:
+                teacher_level_map.setdefault(c['programme_id'], set()).add(c['level_id'])
+
+            progs = Programme.objects.filter(
+                id__in=programme_ids, is_active=True
+            ).prefetch_related('levels__level')
+
+            # Build custom response with only the teacher's levels
+            result = []
+            for prog in progs:
+                allowed_level_ids = teacher_level_map.get(prog.id, set())
+                levels = [
+                    {
+                        'id':         pl.id,
+                        'level':      pl.level_id,
+                        'level_code': pl.level.code,
+                        'is_final':   pl.is_final,
+                    }
+                    for pl in prog.levels.all()
+                    if pl.level_id in allowed_level_ids
+                ]
+                result.append({
+                    'id':       prog.id,
+                    'code':     prog.code,
+                    'name':     prog.name,
+                    'is_active': prog.is_active,
+                    'levels':   levels,
+                })
+            return Response(result)
+        else:
+            # Admins/DOS see all programmes and all levels
+            from .serializers import ProgrammeSerializer
+            progs = Programme.objects.filter(is_active=True).prefetch_related('levels__level')
+            serializer = ProgrammeSerializer(progs, many=True)
+            return Response(serializer.data)
 
     @action(detail=False, methods=['get'], url_path='class-students')
     def class_students(self, request):
