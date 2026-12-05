@@ -10,46 +10,61 @@ import {
 import clsx from 'clsx'
 import logo from '@/assets/mtc-logo.png'
 
+// ── Navigation definition ──────────────────────────────────────
+// roles: undefined = everyone, ['teacher'] = teacher only, ['admin'] = admin/school_admin/dos
 const NAV_GROUPS = [
   {
     label: 'Overview',
     items: [
-      { label: 'Dashboard',       to: '/staff',                   icon: LayoutDashboard, end: true },
+      { label: 'Dashboard', to: '/staff', icon: LayoutDashboard, end: true },
+    ],
+  },
+  {
+    label: 'My Classes',
+    roles: ['teacher'],           // ← teachers only
+    items: [
+      { label: 'Marks & Results', to: '/staff/marks-results', icon: Award },
+      { label: 'SMS History',     to: '/staff/sms',           icon: MessageSquare },
     ],
   },
   {
     label: 'Academic',
+    roles: ['admin'],             // ← admin / school_admin / dos only
     items: [
-      { label: 'Academic Years',  to: '/staff/academic-years',    icon: CalendarDays },
-      { label: 'Classes',         to: '/staff/classes',           icon: BookOpen },
-      { label: 'Marks & Results', to: '/staff/marks-results',     icon: Award },
+      { label: 'Academic Years',  to: '/staff/academic-years',  icon: CalendarDays },
+      { label: 'Classes',         to: '/staff/classes',          icon: BookOpen },
+      { label: 'Marks & Results', to: '/staff/marks-results',    icon: Award },
     ],
   },
   {
     label: 'Students',
+    roles: ['admin'],
     items: [
-      { label: 'All Students',    to: '/staff/students',          icon: Users },
-      { label: 'Promote Students',to: '/staff/students/promote',  icon: TrendingUp },
+      { label: 'All Students',     to: '/staff/students',         icon: Users },
+      { label: 'Promote Students', to: '/staff/students/promote', icon: TrendingUp },
     ],
   },
   {
     label: 'Staff',
+    roles: ['admin'],
     items: [
-      { label: 'Teachers',        to: '/staff/teachers',          icon: UserCheck },
-      { label: 'User Accounts',   to: '/staff/users',             icon: UserCog },
+      { label: 'Teachers',      to: '/staff/teachers', icon: UserCheck },
+      { label: 'User Accounts', to: '/staff/users',    icon: UserCog },
     ],
   },
   {
     label: 'Communication',
+    roles: ['admin'],
     items: [
-      { label: 'SMS History',     to: '/staff/sms',               icon: MessageSquare },
+      { label: 'SMS History', to: '/staff/sms', icon: MessageSquare },
     ],
   },
   {
     label: 'Website',
+    roles: ['admin'],
     items: [
-      { label: 'Content Manager', to: '/staff/content',           icon: FileText },
-      { label: 'Gallery Manager', to: '/staff/gallery-manager',   icon: Image },
+      { label: 'Content Manager', to: '/staff/content',         icon: FileText },
+      { label: 'Gallery Manager', to: '/staff/gallery-manager', icon: Image },
     ],
   },
 ]
@@ -59,6 +74,18 @@ const ROLE_LABELS = {
   school_admin: 'School Administrator',
   dos:          'Director of Studies',
   teacher:      'Teacher',
+}
+
+// ── Helper: which nav groups should this role see ──────────────
+function visibleGroups(role) {
+  const isTeacher = role === 'teacher'
+  const isAdmin   = ['system_admin', 'school_admin', 'dos'].includes(role)
+  return NAV_GROUPS.filter(group => {
+    if (!group.roles)             return true   // everyone
+    if (group.roles.includes('teacher') && isTeacher) return true
+    if (group.roles.includes('admin')   && isAdmin)   return true
+    return false
+  })
 }
 
 function NavItem({ item }) {
@@ -77,7 +104,11 @@ function NavItem({ item }) {
     >
       {({ isActive }) => (
         <>
-          <item.icon size={16} strokeWidth={2} className={isActive ? 'text-white' : 'text-white/50 group-hover:text-white'} />
+          <item.icon
+            size={16}
+            strokeWidth={2}
+            className={isActive ? 'text-white' : 'text-white/50 group-hover:text-white'}
+          />
           <span className="flex-1">{item.label}</span>
           {isActive && <ChevronRight size={12} className="text-white/60" />}
         </>
@@ -100,13 +131,14 @@ export default function StaffLayout() {
     .join('')
     .toUpperCase() || 'U'
 
+  const groups = visibleGroups(user?.role)
+
   return (
     <div className="flex h-screen overflow-hidden bg-slate-50">
 
       {/* ── Sidebar ───────────────────────────────────────── */}
       <aside className={clsx(
-        'fixed inset-y-0 left-0 z-30 w-64 flex flex-col transition-transform duration-200',
-        'bg-navy',
+        'fixed inset-y-0 left-0 z-30 w-64 flex flex-col transition-transform duration-200 bg-navy',
         sidebarOpen ? 'translate-x-0' : '-translate-x-full',
         'md:relative md:translate-x-0'
       )}>
@@ -127,7 +159,7 @@ export default function StaffLayout() {
 
         {/* Navigation */}
         <nav className="flex-1 overflow-y-auto py-3 px-2 space-y-4">
-          {NAV_GROUPS.map(group => (
+          {groups.map(group => (
             <div key={group.label}>
               <div className="text-white/25 text-xs font-semibold uppercase tracking-widest px-3 mb-1.5">
                 {group.label}
