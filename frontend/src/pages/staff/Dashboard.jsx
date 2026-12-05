@@ -58,7 +58,8 @@ function QuickAction({ icon: Icon, label, to, color, desc }) {
 function TeacherDashboard({ user, openYear }) {
   const { data: assignedData } = useQuery({
     queryKey: ['my-teacher-classes'],
-    queryFn:  () => api.get('/academic/teacher-classes/', { params: { teacher__user: user.id } }),
+    queryFn:  () => api.get('/academic/teacher-classes/'),
+    // Backend auto-filters to only this teacher's assignments when role=teacher
   })
   const assigned = assignedData?.data?.results || assignedData?.data || []
 

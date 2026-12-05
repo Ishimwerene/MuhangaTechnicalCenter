@@ -34,10 +34,17 @@ class SMSTemplateViewSet(viewsets.ModelViewSet):
 
 
 class SMSLogViewSet(viewsets.ReadOnlyModelViewSet):
-    queryset           = SMSLog.objects.select_related('student', 'guardian').all()
     serializer_class   = SMSLogSerializer
     permission_classes = [IsTeacherOrAbove]
     filterset_fields   = ['assessment', 'status', 'send_batch_ref']
+
+    def get_queryset(self):
+        qs   = SMSLog.objects.select_related('student', 'guardian').all()
+        user = self.request.user
+        # Teachers only see SMS they sent
+        if user.is_teacher:
+            qs = qs.filter(sent_by=user)
+        return qs
 
     @action(detail=False, methods=['get'], url_path='preview')
     def preview(self, request):

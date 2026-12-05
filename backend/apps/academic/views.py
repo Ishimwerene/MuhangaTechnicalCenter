@@ -33,6 +33,11 @@ class AcademicYearViewSet(viewsets.ModelViewSet):
     serializer_class   = AcademicYearSerializer
     permission_classes = [IsAdminOrDOS]
 
+    def get_permissions(self):
+        if self.action in ('list', 'retrieve'):
+            return [IsTeacherOrAbove()]
+        return [IsAdminOrDOS()]
+
     def perform_create(self, serializer):
         # Validate no open year exists before saving
         from django.core.exceptions import ValidationError as DjangoValidationError
@@ -245,6 +250,27 @@ class TeacherClassViewSet(viewsets.ModelViewSet):
     serializer_class   = TeacherClassSerializer
     permission_classes = [IsAdminOrDOS]
     filterset_fields   = ['class_def', 'teacher']
+
+    def get_permissions(self):
+        # Teachers can list their own assignments (read-only)
+        if self.action in ('list', 'retrieve'):
+            return [IsTeacherOrAbove()]
+        return [IsAdminOrDOS()]
+
+    def get_queryset(self):
+        qs   = TeacherClass.objects.select_related('teacher__user', 'class_def').all()
+        user = self.request.user
+        # Teachers only see their own assignments
+        if user.is_teacher:
+            qs = qs.filter(teacher__user=user)
+        # Allow filtering by class_def and teacher from query params
+        class_def = self.request.query_params.get('class_def')
+        teacher   = self.request.query_params.get('teacher')
+        if class_def:
+            qs = qs.filter(class_def_id=class_def)
+        if teacher:
+            qs = qs.filter(teacher_id=teacher)
+        return qs
 
     def perform_create(self, serializer):
         serializer.save(assigned_by=self.request.user)
