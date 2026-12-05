@@ -26,10 +26,12 @@ import Students           from '@/pages/staff/students/Students'
 import StudentDetail      from '@/pages/staff/students/StudentDetail'
 import PromoteStudents    from '@/pages/staff/students/PromoteStudents'
 import MarksAndResults    from '@/pages/staff/academic/MarksAndResults'
+import SubjectMarks       from '@/pages/staff/academic/SubjectMarks'
 
 // ── Admin pages ───────────────────────────────────────────────
 import Teachers           from '@/pages/staff/admin/Teachers'
 import UserAccounts       from '@/pages/staff/admin/UserAccounts'
+import Subjects           from '@/pages/staff/admin/Subjects'
 
 // ── Communication & Website ───────────────────────────────────
 import SmsHistory         from '@/pages/staff/SmsHistory'
@@ -69,8 +71,10 @@ export default function App() {
         <Route path="students/promote"   element={<PromoteStudents />} />
         <Route path="students/:id"       element={<StudentDetail />} />
         <Route path="marks-results"      element={<MarksAndResults />} />
+        <Route path="subject-marks"      element={<SubjectMarks />} />
         <Route path="teachers"           element={<Teachers />} />
         <Route path="users"              element={<UserAccounts />} />
+        <Route path="subjects"           element={<Subjects />} />
         <Route path="sms"                element={<SmsHistory />} />
         <Route path="content"            element={<ContentManager />} />
         <Route path="gallery-manager"    element={<GalleryManager />} />

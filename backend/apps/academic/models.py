@@ -214,8 +214,44 @@ class StudentGuardian(models.Model):
 
 
 # ─────────────────────────────────────────────────────────────
-# ENROLMENT  (student ↔ class ↔ year)
+# SUBJECTS / MODULES
 # ─────────────────────────────────────────────────────────────
+class Subject(models.Model):
+    """A subject or module that can be taught in a class."""
+    name        = models.CharField(max_length=150)          # e.g. "Web Development"
+    code        = models.CharField(max_length=30, blank=True) # e.g. "WD101"
+    description = models.TextField(blank=True)
+    is_active   = models.BooleanField(default=True)
+    created_at  = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'subject'
+        ordering = ['name']
+
+    def __str__(self):
+        return f'{self.code} – {self.name}' if self.code else self.name
+
+
+class SubjectAssignment(models.Model):
+    """
+    Assigns a teacher to teach a specific subject in a specific class.
+    A teacher may teach Web Development in SOD L4 A without being the class teacher.
+    """
+    subject     = models.ForeignKey(Subject,         on_delete=models.CASCADE,  related_name='assignments')
+    class_def   = models.ForeignKey(ClassDefinition, on_delete=models.CASCADE,  related_name='subject_assignments')
+    teacher     = models.ForeignKey(TeacherProfile,  on_delete=models.CASCADE,  related_name='subject_assignments')
+    assigned_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    assigned_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'subject_assignment'
+        unique_together = ('subject', 'class_def', 'teacher')
+
+    def __str__(self):
+        return f'{self.subject.name} — {self.class_def} — {self.teacher.user.full_name}'
+
+
+
 class Enrolment(models.Model):
     STATUS_ACTIVE    = 'active'
     STATUS_COMPLETED = 'completed'
@@ -304,6 +340,7 @@ class Assessment(models.Model):
     class_def       = models.ForeignKey(ClassDefinition, on_delete=models.PROTECT, related_name='assessments')
     name            = models.CharField(max_length=100)
     subject         = models.CharField(max_length=100, blank=True)
+    subject_ref     = models.ForeignKey('Subject', null=True, blank=True, on_delete=models.SET_NULL, related_name='assessments')
     assessment_date = models.DateField(null=True, blank=True)
     max_mark        = models.PositiveSmallIntegerField(default=100)
     status          = models.CharField(max_length=15, choices=STATUS_CHOICES, default=STATUS_DRAFT)

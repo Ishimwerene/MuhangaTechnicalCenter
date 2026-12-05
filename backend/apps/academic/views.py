@@ -10,6 +10,7 @@ from .models import (
     TeacherProfile, TeacherClass,
     Student, ParentGuardian, StudentGuardian,
     Enrolment, PromotionLog, Assessment, Mark,
+    Subject, SubjectAssignment,
 )
 from .serializers import (
     AcademicYearSerializer, CloseAcademicYearSerializer,
@@ -19,6 +20,7 @@ from .serializers import (
     StudentSerializer, ParentGuardianSerializer, EnrolmentSerializer,
     PromotionRequestSerializer, PromotionLogSerializer,
     AssessmentSerializer, MarkSerializer,
+    SubjectSerializer, SubjectAssignmentSerializer,
 )
 from .services import (
     close_academic_year, copy_classes_to_year, promote_students,
@@ -489,6 +491,51 @@ class MarkViewSet(viewsets.ModelViewSet):
         return Response({'detail': 'Positions recalculated.'})
 
 
+# ── Subject ───────────────────────────────────────────────────
+class SubjectViewSet(viewsets.ModelViewSet):
+    queryset           = Subject.objects.all()
+    serializer_class   = SubjectSerializer
+    permission_classes = [IsAdminOrDOS]
+
+    def get_permissions(self):
+        if self.action in ('list', 'retrieve'):
+            return [IsTeacherOrAbove()]
+        return [IsAdminOrDOS()]
+
+
+class SubjectAssignmentViewSet(viewsets.ModelViewSet):
+    serializer_class   = SubjectAssignmentSerializer
+    permission_classes = [IsAdminOrDOS]
+
+    def get_permissions(self):
+        if self.action in ('list', 'retrieve'):
+            return [IsTeacherOrAbove()]
+        return [IsAdminOrDOS()]
+
+    def get_queryset(self):
+        qs = SubjectAssignment.objects.select_related(
+            'subject', 'class_def', 'teacher__user'
+        ).all()
+        user = self.request.user
+        # Teachers only see their own subject assignments
+        if user.is_teacher:
+            qs = qs.filter(teacher__user=user)
+        # Filter params
+        teacher_id  = self.request.query_params.get('teacher')
+        class_id    = self.request.query_params.get('class_def')
+        subject_id  = self.request.query_params.get('subject')
+        if teacher_id:
+            qs = qs.filter(teacher_id=teacher_id)
+        if class_id:
+            qs = qs.filter(class_def_id=class_id)
+        if subject_id:
+            qs = qs.filter(subject_id=subject_id)
+        return qs
+
+    def perform_create(self, serializer):
+        serializer.save(assigned_by=self.request.user)
+
+
 # ── Class Results (teacher marks + ranking + SMS) ─────────────
 class ClassResultsViewSet(viewsets.ViewSet):
     """
@@ -509,6 +556,39 @@ class ClassResultsViewSet(viewsets.ViewSet):
          → sends SMS to guardians of selected students
     """
     permission_classes = [IsTeacherOrAbove]
+
+    @action(detail=False, methods=['get'], url_path='my-subjects')
+    def my_subjects(self, request):
+        """
+        Returns all subject assignments for the logged-in teacher.
+        Each item includes subject, class and assessment info so the teacher
+        can enter marks per subject.
+        """
+        user = request.user
+        assignments = SubjectAssignment.objects.filter(
+            teacher__user=user
+        ).select_related('subject', 'class_def__programme', 'class_def__level', 'class_def__academic_year')
+
+        result = []
+        for a in assignments:
+            # Find or describe the latest open assessment for this class+subject
+            assessment = Assessment.objects.filter(
+                class_def=a.class_def,
+                subject_ref=a.subject,
+                status__in=['open', 'draft'],
+            ).order_by('-created_at').first()
+
+            result.append({
+                'assignment_id': a.id,
+                'subject_id':    a.subject.id,
+                'subject_name':  a.subject.name,
+                'subject_code':  a.subject.code,
+                'class_id':      a.class_def.id,
+                'class_label':   str(a.class_def),
+                'year_label':    a.class_def.academic_year.label,
+                'assessment_id': assessment.id if assessment else None,
+            })
+        return Response(result)
 
     @action(detail=False, methods=['get'], url_path='programmes')
     def programmes(self, request):

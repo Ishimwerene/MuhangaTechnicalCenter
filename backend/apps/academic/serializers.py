@@ -7,7 +7,33 @@ from .models import (
     Student, ParentGuardian, StudentGuardian,
     Enrolment, PromotionLog, PromotionLogEntry,
     Assessment, Mark,
+    Subject, SubjectAssignment,
 )
+
+
+# ── Subject ───────────────────────────────────────────────────
+class SubjectSerializer(serializers.ModelSerializer):
+    class Meta:
+        model  = Subject
+        fields = ['id', 'name', 'code', 'description', 'is_active', 'created_at']
+        read_only_fields = ['created_at']
+
+
+class SubjectAssignmentSerializer(serializers.ModelSerializer):
+    subject_name  = serializers.CharField(source='subject.name',              read_only=True)
+    subject_code  = serializers.CharField(source='subject.code',              read_only=True)
+    class_label   = serializers.CharField(source='class_def.label',           read_only=True)
+    teacher_name  = serializers.CharField(source='teacher.user.full_name',    read_only=True)
+
+    class Meta:
+        model  = SubjectAssignment
+        fields = [
+            'id', 'subject', 'subject_name', 'subject_code',
+            'class_def', 'class_label',
+            'teacher', 'teacher_name',
+            'assigned_at',
+        ]
+        read_only_fields = ['assigned_at']
 
 
 # ── Academic Year ─────────────────────────────────────────────

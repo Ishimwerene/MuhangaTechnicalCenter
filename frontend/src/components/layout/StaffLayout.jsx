@@ -4,7 +4,7 @@ import useAuthStore from '@/store/authStore'
 import {
   LayoutDashboard, CalendarDays, BookOpen, Users, TrendingUp,
   MessageSquare, LogOut, Menu, X, Bell,
-  GraduationCap, UserCheck, UserCog, FileText, Image, Award,
+  GraduationCap, UserCheck, UserCog, FileText, Image, Award, BookMarked,
   ChevronRight,
 } from 'lucide-react'
 import clsx from 'clsx'
@@ -21,10 +21,11 @@ const NAV_GROUPS = [
   },
   {
     label: 'My Classes',
-    roles: ['teacher'],           // ← teachers only
+    roles: ['teacher'],
     items: [
-      { label: 'Marks & Results', to: '/staff/marks-results', icon: Award },
-      { label: 'SMS History',     to: '/staff/sms',           icon: MessageSquare },
+      { label: 'Marks & Results', to: '/staff/marks-results',  icon: Award },
+      { label: 'Subject Marks',   to: '/staff/subject-marks',  icon: BookMarked },
+      { label: 'SMS History',     to: '/staff/sms',            icon: MessageSquare },
     ],
   },
   {
@@ -48,8 +49,9 @@ const NAV_GROUPS = [
     label: 'Staff',
     roles: ['admin'],
     items: [
-      { label: 'Teachers',      to: '/staff/teachers', icon: UserCheck },
-      { label: 'User Accounts', to: '/staff/users',    icon: UserCog },
+      { label: 'Teachers',         to: '/staff/teachers',  icon: UserCheck },
+      { label: 'User Accounts',    to: '/staff/users',     icon: UserCog },
+      { label: 'Subjects',         to: '/staff/subjects',  icon: BookMarked },
     ],
   },
   {
