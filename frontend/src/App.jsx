@@ -25,8 +25,6 @@ import Classes            from '@/pages/staff/academic/Classes'
 import Students           from '@/pages/staff/students/Students'
 import StudentDetail      from '@/pages/staff/students/StudentDetail'
 import PromoteStudents    from '@/pages/staff/students/PromoteStudents'
-import Assessments        from '@/pages/staff/academic/Assessments'
-import MarksEntry         from '@/pages/staff/academic/MarksEntry'
 import MarksAndResults    from '@/pages/staff/academic/MarksAndResults'
 
 // ── Admin pages ───────────────────────────────────────────────
@@ -63,21 +61,19 @@ export default function App() {
 
       {/* ── Protected staff portal ── */}
       <Route path="/staff" element={<RequireAuth><StaffLayout /></RequireAuth>}>
-        <Route index                        element={<Dashboard />} />
-        <Route path="academic-years"        element={<AcademicYears />} />
-        <Route path="academic-years/:id"    element={<AcademicYearDetail />} />
-        <Route path="classes"               element={<Classes />} />
-        <Route path="students"              element={<Students />} />
-        <Route path="students/promote"      element={<PromoteStudents />} />
-        <Route path="students/:id"          element={<StudentDetail />} />
-        <Route path="assessments"           element={<Assessments />} />
-        <Route path="assessments/:id/marks" element={<MarksEntry />} />
-        <Route path="marks-results"         element={<MarksAndResults />} />
-        <Route path="teachers"              element={<Teachers />} />
-        <Route path="users"                 element={<UserAccounts />} />
-        <Route path="sms"                   element={<SmsHistory />} />
-        <Route path="content"              element={<ContentManager />} />
-        <Route path="gallery-manager"      element={<GalleryManager />} />
+        <Route index                     element={<Dashboard />} />
+        <Route path="academic-years"     element={<AcademicYears />} />
+        <Route path="academic-years/:id" element={<AcademicYearDetail />} />
+        <Route path="classes"            element={<Classes />} />
+        <Route path="students"           element={<Students />} />
+        <Route path="students/promote"   element={<PromoteStudents />} />
+        <Route path="students/:id"       element={<StudentDetail />} />
+        <Route path="marks-results"      element={<MarksAndResults />} />
+        <Route path="teachers"           element={<Teachers />} />
+        <Route path="users"              element={<UserAccounts />} />
+        <Route path="sms"                element={<SmsHistory />} />
+        <Route path="content"            element={<ContentManager />} />
+        <Route path="gallery-manager"    element={<GalleryManager />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />
