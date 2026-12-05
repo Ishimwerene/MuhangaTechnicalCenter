@@ -54,13 +54,15 @@ function SubjectModal({ item, onClose }) {
     },
     onError: (err) => {
       const d = err?.response?.data
-      // Show the actual backend error field by field
+      console.error('Subject save error:', err?.response?.status, d)
       if (d && typeof d === 'object') {
         const firstKey = Object.keys(d)[0]
-        const msg = Array.isArray(d[firstKey]) ? d[firstKey][0] : d[firstKey]
-        toast.error(`${firstKey}: ${msg}`)
+        const msg = Array.isArray(d[firstKey]) ? d[firstKey][0] : (typeof d[firstKey] === 'string' ? d[firstKey] : JSON.stringify(d[firstKey]))
+        toast.error(`Error (${firstKey}): ${msg}`)
+      } else if (err?.response?.status === 500) {
+        toast.error('Server error (500) — the migration may not have run. Run: python manage.py migrate')
       } else {
-        toast.error('Save failed.')
+        toast.error(`Save failed (${err?.response?.status || 'network error'})`)
       }
     },
   })
