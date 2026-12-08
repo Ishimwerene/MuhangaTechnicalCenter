@@ -684,7 +684,7 @@ class ClassResultsViewSet(viewsets.ViewSet):
         assessment.status = Assessment.STATUS_PUBLISHED
         assessment.save(update_fields=['status'])
 
-        return Response({'detail': 'Marks approved and published. You can now send SMS.'})
+        return Response({'detail': 'Marks approved and published. The administrator can now send SMS to parents.'})
 
     @action(detail=False, methods=['post'], url_path='save-component-marks')
     def save_component_marks(self, request):
@@ -942,104 +942,35 @@ class ClassResultsViewSet(viewsets.ViewSet):
 
     @action(detail=False, methods=['post'], url_path='send-sms')
     def send_sms(self, request):
-        from .models import Assessment, Mark, StudentGuardian
-        from apps.sms.models import SMSLog, SMSTemplate
-        from apps.sms.services import build_message
-        import uuid
-        from django.utils import timezone as tz
+        # ── Admin/DOS only ──────────────────────────────────────
+        if request.user.role not in ('system_admin', 'school_admin', 'dos'):
+            return Response(
+                {'detail': 'Only administrators can send SMS notifications to parents.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        from apps.sms.services import send_sms_to_students, send_sms_batch
 
         assessment_id = request.data.get('assessment_id')
         student_ids   = request.data.get('student_ids', [])
 
         if not assessment_id:
             return Response({'detail': 'assessment_id is required.'}, status=400)
+
+        # If student_ids is empty list → send to ALL students in assessment
         if not student_ids:
-            return Response({'detail': 'No students selected.'}, status=400)
+            result = send_sms_batch(assessment_id, sent_by=request.user)
+        else:
+            result = send_sms_to_students(assessment_id, student_ids, sent_by=request.user)
 
-        assessment = Assessment.objects.select_related('class_def').get(pk=assessment_id)
-        template   = SMSTemplate.objects.filter(is_active=True).order_by('-created_at').first()
-
-        if not template:
-            return Response(
-                {'detail': 'No SMS template configured. Please add one in the SMS settings.'},
-                status=400
-            )
-
-        batch_ref = str(uuid.uuid4())
-        sent = failed = skipped = 0
-
-        for student_id in student_ids:
-            mark_obj = Mark.objects.filter(
-                assessment=assessment, student_id=student_id,
-                mark_value__isnull=False
-            ).first()
-
-            if not mark_obj:
-                skipped += 1
-                continue
-
-            guardian_links = StudentGuardian.objects.filter(
-                student_id=student_id
-            ).select_related('guardian')
-
-            primary = guardian_links.filter(is_primary_contact=True).first() or guardian_links.first()
-            if not primary or not primary.guardian.phone:
-                skipped += 1
-                continue
-
-            guardian = primary.guardian
-            # Avoid duplicate sends
-            already_sent = SMSLog.objects.filter(
-                assessment=assessment,
-                student_id=student_id,
-                guardian=guardian,
-                status__in=[SMSLog.STATUS_SENT, SMSLog.STATUS_DELIVERED],
-            ).exists()
-            if already_sent:
-                skipped += 1
-                continue
-
-            message = build_message(
-                template,
-                student_name=mark_obj.student.full_name,
-                class_name=str(assessment.class_def),
-                mark=mark_obj.mark_value,
-                position=mark_obj.position or 0,
-            )
-
-            log = SMSLog.objects.create(
-                assessment=assessment,
-                student_id=student_id,
-                guardian=guardian,
-                template=template,
-                message_text=message,
-                phone_number=guardian.phone,
-                send_batch_ref=batch_ref,
-                sent_by=request.user,
-            )
-
-            try:
-                import requests as req_lib
-                resp = req_lib.post(
-                    settings.SMS_PROVIDER_URL,
-                    json={'to': guardian.phone, 'message': message, 'sender_id': settings.SMS_SENDER_ID},
-                    headers={'Authorization': f'Bearer {settings.SMS_PROVIDER_API_KEY}'},
-                    timeout=10,
-                )
-                resp.raise_for_status()
-                log.status = SMSLog.STATUS_SENT
-                log.sent_at = tz.now()
-                log.provider_msg_id = resp.json().get('message_id', '')
-                sent += 1
-            except Exception:
-                log.status = SMSLog.STATUS_FAILED
-                failed += 1
-
-            log.save()
+        if 'error' in result and result['error']:
+            return Response({'detail': result['error']}, status=400)
 
         return Response({
-            'detail': f'Sent: {sent}, Failed: {failed}, Skipped (no mark/guardian): {skipped}',
-            'sent': sent, 'failed': failed, 'skipped': skipped,
-            'batch_ref': batch_ref,
+            'detail': f"SMS sent: {result['sent']} sent, {result['failed']} failed, {result['skipped']} skipped.",
+            'sent':      result['sent'],
+            'failed':    result['failed'],
+            'skipped':   result['skipped'],
+            'batch_ref': result.get('batch_ref', ''),
         })
 

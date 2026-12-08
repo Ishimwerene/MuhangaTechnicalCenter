@@ -67,12 +67,7 @@ class SMSLogViewSet(viewsets.ReadOnlyModelViewSet):
     @action(detail=True, methods=['post'], url_path='retry')
     def retry(self, request, pk=None):
         """Retry a single failed SMS."""
-        from apps.academic.models import StudentGuardian
-        from .services import _get_active_template, build_message
-        from .models import SMSLog
-        import requests as req_lib
-        from django.conf import settings
-        from django.utils import timezone
+        from apps.sms.services import send_single_sms, build_message, _get_active_template
 
         log = self.get_object()
         if log.status not in (SMSLog.STATUS_FAILED,):
@@ -87,21 +82,18 @@ class SMSLogViewSet(viewsets.ReadOnlyModelViewSet):
             template,
             student_name=log.student.full_name,
             class_name=str(log.assessment.class_def),
-            mark=mark_obj.mark_value,
+            mark=float(mark_obj.mark_value),
             position=mark_obj.position or 0,
         )
-        try:
-            response = req_lib.post(
-                settings.SMS_PROVIDER_URL,
-                json={'to': log.phone_number, 'message': message, 'sender_id': settings.SMS_SENDER_ID},
-                headers={'Authorization': f'Bearer {settings.SMS_PROVIDER_API_KEY}'},
-                timeout=10,
-            )
-            response.raise_for_status()
+
+        result = send_single_sms(log.phone_number, message)
+
+        if result['success']:
             log.status          = SMSLog.STATUS_RETRIED
-            log.provider_msg_id = response.json().get('message_id', '')
+            log.provider_msg_id = result['provider_msg_id']
+            from django.utils import timezone
             log.sent_at         = timezone.now()
-        except Exception:
+        else:
             log.status = SMSLog.STATUS_FAILED
         log.save()
         return Response(SMSLogSerializer(log).data)

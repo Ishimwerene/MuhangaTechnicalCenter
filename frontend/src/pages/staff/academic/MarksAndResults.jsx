@@ -7,6 +7,7 @@ import {
   Medal, ArrowLeft, AlertCircle, CheckCircle2, BookMarked, ThumbsUp,
 } from 'lucide-react'
 import api from '@/api/client'
+import useAuthStore from '@/store/authStore'
 import clsx from 'clsx'
 
 // ── API helpers ────────────────────────────────────────────────
@@ -41,7 +42,7 @@ function PositionBadge({ pos }) {
 }
 
 // ── CLASS RESULTS VIEW ─────────────────────────────────────────
-function ClassResultsView({ classId, classLabel, onBack }) {
+function ClassResultsView({ classId, classLabel, onBack, isAdmin }) {
   const qc = useQueryClient()
   const [localMarks,    setLocalMarks]    = useState({})   // {student_id: value}
   const [selectedIds,   setSelectedIds]   = useState(new Set())
@@ -156,15 +157,18 @@ function ClassResultsView({ classId, classLabel, onBack }) {
             <Save size={15} />
             {saveMutation.isPending ? 'Saving…' : 'Save & Rank'}
           </button>
-          <button
-            onClick={sendToSelected}
-            disabled={smsMutation.isPending || selectedIds.size === 0}
-            className="btn-navy flex items-center gap-2">
-            <Send size={15} />
-            {smsMutation.isPending
-              ? 'Sending…'
-              : `Send SMS ${selectedIds.size > 0 ? `(${selectedIds.size})` : ''}`}
-          </button>
+          {/* SMS — admin only */}
+          {isAdmin && (
+            <button
+              onClick={sendToSelected}
+              disabled={smsMutation.isPending || selectedIds.size === 0}
+              className="btn-navy-staff flex items-center gap-2">
+              <Send size={15} />
+              {smsMutation.isPending
+                ? 'Sending…'
+                : `Send SMS ${selectedIds.size > 0 ? `(${selectedIds.size})` : ''}`}
+            </button>
+          )}
         </div>
       </div>
 
@@ -201,13 +205,15 @@ function ClassResultsView({ classId, classLabel, onBack }) {
           <thead>
             <tr>
               <th className="w-10">
-                <button onClick={toggleSelectAll}
-                  className="text-slate-400 hover:text-teal-500 transition-colors">
-                  {selectedIds.size === students.length && students.length > 0
-                    ? <CheckSquare size={16} className="text-teal-500" />
-                    : <Square size={16} />
-                  }
-                </button>
+                {isAdmin && (
+                  <button onClick={toggleSelectAll}
+                    className="text-slate-400 hover:text-teal-500 transition-colors">
+                    {selectedIds.size === students.length && students.length > 0
+                      ? <CheckSquare size={16} className="text-teal-500" />
+                      : <Square size={16} />
+                    }
+                  </button>
+                )}
               </th>
               <th>Rank</th>
               <th>Student No.</th>
@@ -215,7 +221,7 @@ function ClassResultsView({ classId, classLabel, onBack }) {
               <th>Gender</th>
               <th className="w-36">Mark (0–100)</th>
               <th>Guardian</th>
-              <th></th>
+              {isAdmin && <th>SMS</th>}
             </tr>
           </thead>
           <tbody>
@@ -234,13 +240,15 @@ function ClassResultsView({ classId, classLabel, onBack }) {
                     isSelected && 'bg-teal-50/60'
                   )}>
                   <td>
-                    <button onClick={() => toggleSelect(s.student_id)}
-                      className="text-slate-400 hover:text-teal-500 transition-colors">
-                      {isSelected
-                        ? <CheckSquare size={16} className="text-teal-500" />
-                        : <Square size={16} />
-                      }
-                    </button>
+                    {isAdmin && (
+                      <button onClick={() => toggleSelect(s.student_id)}
+                        className="text-slate-400 hover:text-teal-500 transition-colors">
+                        {isSelected
+                          ? <CheckSquare size={16} className="text-teal-500" />
+                          : <Square size={16} />
+                        }
+                      </button>
+                    )}
                   </td>
                   <td><PositionBadge pos={displayPos} /></td>
                   <td className="font-mono text-xs text-slate-500">{s.student_number}</td>
@@ -282,20 +290,22 @@ function ClassResultsView({ classId, classLabel, onBack }) {
                     )}
                   </td>
                   <td>
-                    <button
-                      onClick={() => {
-                        if (dirty) { toast.error('Save marks first.'); return }
-                        if (!hasGuardian) { toast.error('No guardian contact for this student.'); return }
-                        smsMutation.mutate([s.student_id])
-                      }}
-                      disabled={smsMutation.isPending || !hasGuardian}
-                      title={hasGuardian ? 'Send SMS to guardian' : 'No guardian contact'}
-                      className={clsx(
-                        'btn-secondary btn-sm flex items-center gap-1',
-                        !hasGuardian && 'opacity-40 cursor-not-allowed'
-                      )}>
-                      <MessageSquare size={12} /> SMS
-                    </button>
+                    {isAdmin ? (
+                      <button
+                        onClick={() => {
+                          if (dirty) { toast.error('Save marks first.'); return }
+                          if (!hasGuardian) { toast.error('No guardian contact for this student.'); return }
+                          smsMutation.mutate([s.student_id])
+                        }}
+                        disabled={smsMutation.isPending || !hasGuardian}
+                        title={hasGuardian ? 'Send SMS to guardian' : 'No guardian contact'}
+                        className={clsx(
+                          'btn-secondary btn-sm flex items-center gap-1',
+                          !hasGuardian && 'opacity-40 cursor-not-allowed'
+                        )}>
+                        <MessageSquare size={12} /> SMS
+                      </button>
+                    ) : null}
                   </td>
                 </tr>
               )
@@ -321,6 +331,8 @@ function ClassResultsView({ classId, classLabel, onBack }) {
 
 // ── MAIN PAGE — Programme → Level → Class drill-down ──────────
 export default function MarksAndResults() {
+  const user    = useAuthStore(s => s.user)
+  const isAdmin = ['system_admin', 'school_admin', 'dos'].includes(user?.role)
   const [selectedProg,  setSelectedProg]  = useState(null)
   const [selectedLevel, setSelectedLevel] = useState(null)
   const [selectedClass, setSelectedClass] = useState(null)
@@ -386,6 +398,7 @@ export default function MarksAndResults() {
         <ClassResultsView
           classId={selectedClass.id}
           classLabel={selectedClass.label}
+          isAdmin={isAdmin}
           onBack={() => setSelectedClass(null)}
         />
       </div>
@@ -399,7 +412,7 @@ export default function MarksAndResults() {
       <div className="page-header">
         <div>
           <h1 className="page-title">Marks & Results</h1>
-          <p className="page-subtitle">Enter class marks · review submitted subject marks · send SMS</p>
+          <p className="page-subtitle">Enter class marks · review submitted subject marks{isAdmin ? ' · send SMS to parents' : ''}</p>
         </div>
         {(selectedProg || selectedLevel) && (
           <button
@@ -480,15 +493,21 @@ export default function MarksAndResults() {
                       <ThumbsUp size={15} />
                       {approveMutation.isPending ? 'Approving…' : 'Approve & Publish'}
                     </button>
-                    <button
-                      onClick={() => sendSMSMutation.mutate({
-                        assessment_id: r.assessment_id,
-                        student_ids:   [],   // empty = all students with marks
-                      })}
-                      disabled={sendSMSMutation.isPending}
-                      className="btn-secondary flex items-center gap-2">
-                      <Send size={15} /> Send SMS to All Parents
-                    </button>
+                    {isAdmin ? (
+                      <button
+                        onClick={() => sendSMSMutation.mutate({
+                          assessment_id: r.assessment_id,
+                          student_ids:   [],
+                        })}
+                        disabled={sendSMSMutation.isPending}
+                        className="btn-secondary flex items-center gap-2">
+                        <Send size={15} /> Send SMS to All Parents
+                      </button>
+                    ) : (
+                      <span className="text-xs text-slate-400 italic">
+                        SMS sent by administrator
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>

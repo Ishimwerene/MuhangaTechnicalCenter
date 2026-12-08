@@ -207,7 +207,7 @@ function SubjectClassView({ assignment, onBack }) {
             </button>
           )}
 
-          {/* Submit to class teacher */}
+          {/* Submit to class teacher — no SMS button here */}
           <button
             onClick={() => submitMutation.mutate()}
             disabled={submitMutation.isPending || marked === 0}
