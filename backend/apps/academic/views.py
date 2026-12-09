@@ -384,6 +384,31 @@ class ParentGuardianViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAdminOrDOS]
 
 
+class StudentGuardianViewSet(viewsets.ModelViewSet):
+    """Link between student and guardian — for editing primary contact etc."""
+    permission_classes = [IsAdminOrDOS]
+
+    def get_queryset(self):
+        from .models import StudentGuardian
+        qs = StudentGuardian.objects.select_related('student', 'guardian').all()
+        student  = self.request.query_params.get('student')
+        guardian = self.request.query_params.get('guardian')
+        if student:
+            qs = qs.filter(student_id=student)
+        if guardian:
+            qs = qs.filter(guardian_id=guardian)
+        return qs
+
+    def get_serializer_class(self):
+        from rest_framework import serializers as drf_serializers
+        class SGSerializer(drf_serializers.ModelSerializer):
+            class Meta:
+                from .models import StudentGuardian
+                model  = StudentGuardian
+                fields = ['id', 'student', 'guardian', 'is_primary_contact']
+        return SGSerializer
+
+
 # ── Enrolment ─────────────────────────────────────────────────
 class EnrolmentViewSet(viewsets.ModelViewSet):
     serializer_class   = EnrolmentSerializer
@@ -393,12 +418,15 @@ class EnrolmentViewSet(viewsets.ModelViewSet):
         qs = Enrolment.objects.select_related(
             'student', 'class_def__academic_year', 'class_def__programme', 'class_def__level'
         ).all()
-        class_id = self.request.query_params.get('class_id')
-        year_id  = self.request.query_params.get('year_id')
+        class_id   = self.request.query_params.get('class_id')
+        year_id    = self.request.query_params.get('year_id')
+        student_id = self.request.query_params.get('student')
         if class_id:
             qs = qs.filter(class_def_id=class_id)
         if year_id:
             qs = qs.filter(class_def__academic_year_id=year_id)
+        if student_id:
+            qs = qs.filter(student_id=student_id)
         return qs
 
     def perform_create(self, serializer):

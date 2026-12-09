@@ -3,7 +3,7 @@ from .views import (
     AcademicYearViewSet, ProgrammeViewSet, ProgrammeLevelViewSet, LevelViewSet,
     ClassDefinitionViewSet,
     TeacherProfileViewSet, TeacherClassViewSet,
-    StudentViewSet, ParentGuardianViewSet, EnrolmentViewSet,
+    StudentViewSet, ParentGuardianViewSet, StudentGuardianViewSet, EnrolmentViewSet,
     PromotionViewSet,
     AssessmentViewSet, MarkViewSet,
     SubjectViewSet, SubjectAssignmentViewSet,
@@ -21,6 +21,7 @@ router.register('teachers',            TeacherProfileViewSet,     basename='teac
 router.register('teacher-classes',     TeacherClassViewSet,       basename='teacher-class')
 router.register('students',            StudentViewSet,            basename='student')
 router.register('guardians',           ParentGuardianViewSet,     basename='guardian')
+router.register('student-guardians',   StudentGuardianViewSet,    basename='student-guardian')
 router.register('enrolments',          EnrolmentViewSet,          basename='enrolment')
 router.register('promotions',          PromotionViewSet,          basename='promotion')
 router.register('assessments',         AssessmentViewSet,         basename='assessment')
