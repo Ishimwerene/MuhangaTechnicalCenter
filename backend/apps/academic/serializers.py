@@ -45,6 +45,23 @@ class SubjectSerializer(serializers.ModelSerializer):
         return instance
 
 
+class SubjectAssignmentSerializer(serializers.ModelSerializer):
+    subject_name  = serializers.CharField(source='subject.name',              read_only=True)
+    subject_code  = serializers.CharField(source='subject.code',              read_only=True)
+    class_label   = serializers.CharField(source='class_def.label',           read_only=True)
+    teacher_name  = serializers.CharField(source='teacher.user.full_name',    read_only=True)
+
+    class Meta:
+        model  = SubjectAssignment
+        fields = [
+            'id', 'subject', 'subject_name', 'subject_code',
+            'class_def', 'class_label',
+            'teacher', 'teacher_name',
+            'assigned_at',
+        ]
+        read_only_fields = ['assigned_at']
+
+
 class SubjectMarkRecordSerializer(serializers.ModelSerializer):
     student_name     = serializers.CharField(source='student.full_name',         read_only=True)
     student_number   = serializers.CharField(source='student.student_number',    read_only=True)

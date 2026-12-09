@@ -21,6 +21,7 @@ from .serializers import (
     PromotionRequestSerializer, PromotionLogSerializer,
     AssessmentSerializer, MarkSerializer,
     SubjectSerializer, SubjectAssignmentSerializer,
+    SubjectMarkRecordSerializer,
 )
 from .services import (
     close_academic_year, copy_classes_to_year, promote_students,
