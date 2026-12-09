@@ -953,6 +953,7 @@ class ClassResultsViewSet(viewsets.ViewSet):
 
         assessment_id = request.data.get('assessment_id')
         student_ids   = request.data.get('student_ids', [])
+        force         = request.data.get('force', False)
 
         if not assessment_id:
             return Response({'detail': 'assessment_id is required.'}, status=400)
@@ -961,13 +962,17 @@ class ClassResultsViewSet(viewsets.ViewSet):
         if not student_ids:
             result = send_sms_batch(assessment_id, sent_by=request.user)
         else:
-            result = send_sms_to_students(assessment_id, student_ids, sent_by=request.user)
+            result = send_sms_to_students(assessment_id, student_ids, sent_by=request.user, force=force)
 
         if 'error' in result and result['error']:
             return Response({'detail': result['error']}, status=400)
 
+        detail = f"SMS sent: {result['sent']} sent, {result['failed']} failed, {result['skipped']} skipped."
+        if result['skipped'] > 0 and result['sent'] == 0:
+            detail += " All were skipped — they may have been sent already. Use force resend to send again."
+
         return Response({
-            'detail': f"SMS sent: {result['sent']} sent, {result['failed']} failed, {result['skipped']} skipped.",
+            'detail':    detail,
             'sent':      result['sent'],
             'failed':    result['failed'],
             'skipped':   result['skipped'],

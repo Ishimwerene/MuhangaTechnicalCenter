@@ -96,13 +96,20 @@ function ClassResultsView({ classId, classLabel, onBack, isAdmin }) {
   })
 
   const smsMutation = useMutation({
-    mutationFn: (studentIds) => sendSMS({
+    mutationFn: ({ studentIds, force }) => sendSMS({
       assessment_id: assessmentId || result?.assessment_id,
       student_ids:   studentIds,
+      force:         force || false,
     }),
     onSuccess: (res) => {
       const d = res.data
-      toast.success(`SMS sent: ${d.sent} sent, ${d.failed} failed, ${d.skipped} skipped.`)
+      if (d.sent > 0) {
+        toast.success(`SMS sent to ${d.sent} parent${d.sent > 1 ? 's' : ''} successfully.`)
+      } else if (d.skipped > 0 && d.sent === 0) {
+        toast.error(`Skipped — already sent before. Use Force Resend to send again.`)
+      } else {
+        toast.success(d.detail)
+      }
       setSelectedIds(new Set())
     },
     onError: (err) => toast.error(err?.response?.data?.detail || 'SMS send failed.'),
@@ -120,10 +127,10 @@ function ClassResultsView({ classId, classLabel, onBack, isAdmin }) {
     else setSelectedIds(new Set(students.map(s => s.student_id)))
   }
 
-  const sendToSelected = () => {
+  const sendToSelected = (force = false) => {
     if (selectedIds.size === 0) { toast.error('Select at least one student.'); return }
     if (dirty) { toast.error('Save marks first before sending SMS.'); return }
-    smsMutation.mutate([...selectedIds])
+    smsMutation.mutate({ studentIds: [...selectedIds], force })
   }
 
   if (isLoading) return (
@@ -159,15 +166,25 @@ function ClassResultsView({ classId, classLabel, onBack, isAdmin }) {
           </button>
           {/* SMS — admin only */}
           {isAdmin && (
-            <button
-              onClick={sendToSelected}
-              disabled={smsMutation.isPending || selectedIds.size === 0}
-              className="btn-navy-staff flex items-center gap-2">
-              <Send size={15} />
-              {smsMutation.isPending
-                ? 'Sending…'
-                : `Send SMS ${selectedIds.size > 0 ? `(${selectedIds.size})` : ''}`}
-            </button>
+            <>
+              <button
+                onClick={() => sendToSelected(false)}
+                disabled={smsMutation.isPending || selectedIds.size === 0}
+                className="btn-navy-staff flex items-center gap-2">
+                <Send size={15} />
+                {smsMutation.isPending
+                  ? 'Sending…'
+                  : `Send SMS ${selectedIds.size > 0 ? `(${selectedIds.size})` : ''}`}
+              </button>
+              <button
+                onClick={() => sendToSelected(true)}
+                disabled={smsMutation.isPending || selectedIds.size === 0}
+                title="Force resend even if already sent before"
+                className="btn-secondary flex items-center gap-2 text-amber-600 border-amber-300 hover:bg-amber-50">
+                <Send size={15} />
+                Force Resend
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -295,7 +312,7 @@ function ClassResultsView({ classId, classLabel, onBack, isAdmin }) {
                         onClick={() => {
                           if (dirty) { toast.error('Save marks first.'); return }
                           if (!hasGuardian) { toast.error('No guardian contact for this student.'); return }
-                          smsMutation.mutate([s.student_id])
+                          smsMutation.mutate({ studentIds: [s.student_id], force: false })
                         }}
                         disabled={smsMutation.isPending || !hasGuardian}
                         title={hasGuardian ? 'Send SMS to guardian' : 'No guardian contact'}

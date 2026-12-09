@@ -211,9 +211,10 @@ def send_sms_batch(assessment_id: int, sent_by) -> dict:
     }
 
 
-def send_sms_to_students(assessment_id: int, student_ids: list, sent_by) -> dict:
+def send_sms_to_students(assessment_id: int, student_ids: list, sent_by, force: bool = False) -> dict:
     """
     Send SMS to specific students (selected by admin).
+    force=True allows resending even if already sent.
     """
     from apps.academic.models import Assessment, Mark, StudentGuardian
 
@@ -253,8 +254,8 @@ def send_sms_to_students(assessment_id: int, student_ids: list, sent_by) -> dict
 
         guardian = primary.guardian
 
-        # Skip if already sent
-        if SMSLog.objects.filter(
+        # Skip duplicates unless force resend
+        if not force and SMSLog.objects.filter(
             assessment=assessment,
             student_id=student_id,
             guardian=guardian,
