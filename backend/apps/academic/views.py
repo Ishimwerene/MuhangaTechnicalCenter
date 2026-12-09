@@ -10,7 +10,7 @@ from .models import (
     TeacherProfile, TeacherClass,
     Student, ParentGuardian, StudentGuardian,
     Enrolment, PromotionLog, Assessment, Mark,
-    Subject, SubjectAssignment,
+    Subject, SubjectAssignment, SubjectMarkRecord,
 )
 from .serializers import (
     AcademicYearSerializer, CloseAcademicYearSerializer,
@@ -540,6 +540,343 @@ class SubjectAssignmentViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         serializer.save(assigned_by=self.request.user)
+
+
+# ── Subject Mark Record ───────────────────────────────────────
+class SubjectMarkRecordViewSet(viewsets.ModelViewSet):
+    """
+    Handles CAT + Exam marks for a subject assignment.
+    Subject teacher enters marks, submits, class teacher approves/rejects.
+    """
+    permission_classes = [IsTeacherOrAbove]
+
+    def get_serializer_class(self):
+        from .serializers import SubjectMarkRecordSerializer
+        return SubjectMarkRecordSerializer
+
+    def get_queryset(self):
+        qs = SubjectMarkRecord.objects.select_related(
+            'subject_assignment__subject',
+            'subject_assignment__class_def',
+            'subject_assignment__teacher__user',
+            'student', 'entered_by', 'approved_by', 'rejected_by',
+        ).all()
+        user = self.request.user
+
+        # Filter params
+        assignment_id = self.request.query_params.get('assignment')
+        class_id      = self.request.query_params.get('class_def')
+        student_id    = self.request.query_params.get('student')
+
+        if assignment_id:
+            qs = qs.filter(subject_assignment_id=assignment_id)
+        if class_id:
+            qs = qs.filter(subject_assignment__class_def_id=class_id)
+        if student_id:
+            qs = qs.filter(student_id=student_id)
+
+        # Teachers only see records for their own assignments
+        if user.is_teacher:
+            qs = qs.filter(subject_assignment__teacher__user=user)
+
+        return qs
+
+    def perform_create(self, serializer):
+        serializer.save(entered_by=self.request.user)
+
+    @action(detail=False, methods=['post'], url_path='save-cat')
+    def save_cat(self, request):
+        """Save CAT marks for multiple students. Only allowed in cat_draft or rejected status."""
+        from django.db import transaction
+        from django.utils import timezone as tz
+
+        assignment_id = request.data.get('assignment_id')
+        records_data  = request.data.get('records', [])  # [{student_id, cat_mark, cat_max}]
+
+        if not assignment_id:
+            return Response({'detail': 'assignment_id is required.'}, status=400)
+
+        assignment = SubjectAssignment.objects.get(pk=assignment_id)
+
+        # Permission check — only the assigned teacher can save CAT
+        if request.user.is_teacher:
+            if assignment.teacher.user != request.user:
+                return Response({'detail': 'Not your assignment.'}, status=403)
+
+        with transaction.atomic():
+            for rec in records_data:
+                student_id = rec.get('student_id')
+                cat_mark   = rec.get('cat_mark')
+                cat_max    = rec.get('cat_max', 40)
+
+                if cat_mark is not None and not (0 <= float(cat_mark) <= float(cat_max)):
+                    return Response(
+                        {'detail': f'CAT mark {cat_mark} exceeds maximum {cat_max}.'},
+                        status=400
+                    )
+
+                obj, created = SubjectMarkRecord.objects.get_or_create(
+                    subject_assignment_id=assignment_id,
+                    student_id=student_id,
+                    defaults={'entered_by': request.user, 'cat_max': cat_max},
+                )
+
+                # Only allow edit in draft/rejected status
+                if obj.status not in (SubjectMarkRecord.STATUS_CAT_DRAFT, SubjectMarkRecord.STATUS_REJECTED):
+                    continue  # Skip locked records
+
+                obj.cat_mark = cat_mark
+                obj.cat_max  = cat_max
+                obj.compute_total()
+                obj.save()
+
+        return Response({'detail': 'CAT marks saved.'})
+
+    @action(detail=False, methods=['post'], url_path='submit-cat')
+    def submit_cat(self, request):
+        """Lock CAT marks and submit to class teacher."""
+        from django.utils import timezone as tz
+
+        assignment_id = request.data.get('assignment_id')
+        if not assignment_id:
+            return Response({'detail': 'assignment_id is required.'}, status=400)
+
+        assignment = SubjectAssignment.objects.select_related(
+            'class_def', 'teacher__user'
+        ).get(pk=assignment_id)
+
+        if request.user.is_teacher and assignment.teacher.user != request.user:
+            return Response({'detail': 'Not your assignment.'}, status=403)
+
+        # Find class teacher
+        class_teacher = TeacherClass.objects.filter(
+            class_def=assignment.class_def, is_class_teacher=True
+        ).select_related('teacher__user').first()
+
+        updated = SubjectMarkRecord.objects.filter(
+            subject_assignment_id=assignment_id,
+            status__in=[SubjectMarkRecord.STATUS_CAT_DRAFT, SubjectMarkRecord.STATUS_REJECTED],
+            cat_mark__isnull=False,
+        ).update(
+            status=SubjectMarkRecord.STATUS_CAT_SUBMITTED,
+            cat_submitted_at=tz.now(),
+        )
+
+        class_teacher_name = class_teacher.teacher.user.full_name if class_teacher else 'class teacher'
+        return Response({
+            'detail': f'CAT marks submitted to {class_teacher_name}. {updated} records locked.',
+            'submitted': updated,
+        })
+
+    @action(detail=False, methods=['post'], url_path='save-exam')
+    def save_exam(self, request):
+        """Save Exam marks. Only allowed after CAT is submitted."""
+        from django.db import transaction
+
+        assignment_id = request.data.get('assignment_id')
+        records_data  = request.data.get('records', [])
+
+        if not assignment_id:
+            return Response({'detail': 'assignment_id is required.'}, status=400)
+
+        assignment = SubjectAssignment.objects.get(pk=assignment_id)
+        if request.user.is_teacher and assignment.teacher.user != request.user:
+            return Response({'detail': 'Not your assignment.'}, status=403)
+
+        with transaction.atomic():
+            for rec in records_data:
+                student_id = rec.get('student_id')
+                exam_mark  = rec.get('exam_mark')
+                exam_max   = rec.get('exam_max', 60)
+
+                if exam_mark is not None and not (0 <= float(exam_mark) <= float(exam_max)):
+                    return Response(
+                        {'detail': f'Exam mark {exam_mark} exceeds maximum {exam_max}.'},
+                        status=400
+                    )
+
+                try:
+                    obj = SubjectMarkRecord.objects.get(
+                        subject_assignment_id=assignment_id,
+                        student_id=student_id,
+                    )
+                except SubjectMarkRecord.DoesNotExist:
+                    continue
+
+                # Only allow exam entry after CAT submitted
+                if obj.status not in (SubjectMarkRecord.STATUS_CAT_SUBMITTED, SubjectMarkRecord.STATUS_EXAM_DRAFT):
+                    continue
+
+                obj.exam_mark = exam_mark
+                obj.exam_max  = exam_max
+                obj.status    = SubjectMarkRecord.STATUS_EXAM_DRAFT
+                obj.compute_total()
+                obj.save()
+
+        return Response({'detail': 'Exam marks saved.'})
+
+    @action(detail=False, methods=['post'], url_path='submit-exam')
+    def submit_exam(self, request):
+        """Lock Exam marks and submit to class teacher."""
+        from django.utils import timezone as tz
+
+        assignment_id = request.data.get('assignment_id')
+        if not assignment_id:
+            return Response({'detail': 'assignment_id is required.'}, status=400)
+
+        assignment = SubjectAssignment.objects.select_related('class_def').get(pk=assignment_id)
+        if request.user.is_teacher and assignment.teacher.user != request.user:
+            return Response({'detail': 'Not your assignment.'}, status=403)
+
+        updated = SubjectMarkRecord.objects.filter(
+            subject_assignment_id=assignment_id,
+            status=SubjectMarkRecord.STATUS_EXAM_DRAFT,
+            exam_mark__isnull=False,
+        ).update(
+            status=SubjectMarkRecord.STATUS_EXAM_SUBMITTED,
+            exam_submitted_at=tz.now(),
+        )
+
+        # Recalculate positions for this assignment
+        self._recalc_positions(assignment_id)
+
+        return Response({'detail': f'Exam marks submitted. {updated} records locked.'})
+
+    @action(detail=False, methods=['post'], url_path='reject')
+    def reject_marks(self, request):
+        """Class teacher rejects CAT or Exam marks — teacher gets edit access back."""
+        from django.utils import timezone as tz
+
+        assignment_id  = request.data.get('assignment_id')
+        mark_type      = request.data.get('mark_type', 'cat')  # 'cat' or 'exam'
+        reason         = request.data.get('reason', '')
+        student_ids    = request.data.get('student_ids', [])   # empty = all
+
+        if not assignment_id:
+            return Response({'detail': 'assignment_id is required.'}, status=400)
+
+        qs = SubjectMarkRecord.objects.filter(subject_assignment_id=assignment_id)
+        if student_ids:
+            qs = qs.filter(student_id__in=student_ids)
+
+        if mark_type == 'cat':
+            qs = qs.filter(status=SubjectMarkRecord.STATUS_CAT_SUBMITTED)
+        else:
+            qs = qs.filter(status=SubjectMarkRecord.STATUS_EXAM_SUBMITTED)
+
+        updated = qs.update(
+            status=SubjectMarkRecord.STATUS_REJECTED,
+            rejection_reason=reason,
+            rejected_by=request.user,
+        )
+
+        return Response({'detail': f'{updated} records rejected. Teacher can now edit.', 'rejected': updated})
+
+    @action(detail=False, methods=['post'], url_path='approve')
+    def approve_marks(self, request):
+        """Class teacher approves all exam marks → goes to DOS."""
+        from django.utils import timezone as tz
+
+        assignment_id = request.data.get('assignment_id')
+        if not assignment_id:
+            return Response({'detail': 'assignment_id is required.'}, status=400)
+
+        updated = SubjectMarkRecord.objects.filter(
+            subject_assignment_id=assignment_id,
+            status=SubjectMarkRecord.STATUS_EXAM_SUBMITTED,
+        ).update(
+            status=SubjectMarkRecord.STATUS_APPROVED,
+            approved_by=request.user,
+            approved_at=tz.now(),
+        )
+
+        self._recalc_positions(assignment_id)
+        return Response({'detail': f'{updated} records approved and sent to DOS.', 'approved': updated})
+
+    @action(detail=False, methods=['post'], url_path='dos-publish')
+    def dos_publish(self, request):
+        """DOS publishes final marks — admin can then send SMS."""
+        assignment_id = request.data.get('assignment_id')
+        if not assignment_id:
+            return Response({'detail': 'assignment_id is required.'}, status=400)
+
+        if request.user.role not in ('system_admin', 'school_admin', 'dos'):
+            return Response({'detail': 'Only DOS or Admin can publish.'}, status=403)
+
+        updated = SubjectMarkRecord.objects.filter(
+            subject_assignment_id=assignment_id,
+            status=SubjectMarkRecord.STATUS_APPROVED,
+        ).update(status=SubjectMarkRecord.STATUS_PUBLISHED)
+
+        return Response({'detail': f'{updated} records published. Admin can now send SMS.'})
+
+    @action(detail=False, methods=['get'], url_path='class-summary')
+    def class_summary(self, request):
+        """
+        Class teacher view: all subjects + all students in their class,
+        with CAT, Exam and Total marks per student per subject.
+        """
+        class_id = request.query_params.get('class_id')
+        if not class_id:
+            return Response({'detail': 'class_id is required.'}, status=400)
+
+        assignments = SubjectAssignment.objects.filter(
+            class_def_id=class_id
+        ).select_related('subject', 'teacher__user')
+
+        result = []
+        for assignment in assignments:
+            records = SubjectMarkRecord.objects.filter(
+                subject_assignment=assignment
+            ).select_related('student').order_by('-total_mark')
+
+            result.append({
+                'assignment_id':  assignment.id,
+                'subject_name':   assignment.subject.name,
+                'subject_code':   assignment.subject.code,
+                'teacher_name':   assignment.teacher.user.full_name,
+                'cat_max':        records.first().cat_max if records.exists() else 40,
+                'exam_max':       records.first().exam_max if records.exists() else 60,
+                'records': [
+                    {
+                        'record_id':     r.id,
+                        'student_id':    r.student.id,
+                        'student_number':r.student.student_number,
+                        'student_name':  r.student.full_name,
+                        'cat_mark':      float(r.cat_mark)   if r.cat_mark   is not None else None,
+                        'exam_mark':     float(r.exam_mark)  if r.exam_mark  is not None else None,
+                        'total_mark':    float(r.total_mark) if r.total_mark is not None else None,
+                        'position':      r.position,
+                        'status':        r.status,
+                        'rejection_reason': r.rejection_reason,
+                    }
+                    for r in records
+                ],
+                'all_exam_submitted': records.exists() and all(
+                    r.status in (
+                        SubjectMarkRecord.STATUS_EXAM_SUBMITTED,
+                        SubjectMarkRecord.STATUS_APPROVED,
+                        SubjectMarkRecord.STATUS_PUBLISHED,
+                    ) for r in records
+                ),
+            })
+
+        return Response(result)
+
+    def _recalc_positions(self, assignment_id):
+        """Recalculate positions for all records in an assignment."""
+        records = list(
+            SubjectMarkRecord.objects.filter(
+                subject_assignment_id=assignment_id,
+                total_mark__isnull=False,
+            ).order_by('-total_mark')
+        )
+        position = 1
+        for i, rec in enumerate(records):
+            if i > 0 and rec.total_mark < records[i-1].total_mark:
+                position = i + 1
+            rec.position = position
+        SubjectMarkRecord.objects.bulk_update(records, ['position'])
 
 
 # ── Class Results (teacher marks + ranking + SMS) ─────────────

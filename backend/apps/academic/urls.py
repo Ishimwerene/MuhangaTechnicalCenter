@@ -7,25 +7,27 @@ from .views import (
     PromotionViewSet,
     AssessmentViewSet, MarkViewSet,
     SubjectViewSet, SubjectAssignmentViewSet,
+    SubjectMarkRecordViewSet,
     ClassResultsViewSet,
 )
 
 router = DefaultRouter()
-router.register('years',               AcademicYearViewSet,       basename='academic-year')
-router.register('programmes',          ProgrammeViewSet,           basename='programme')
-router.register('programme-levels',    ProgrammeLevelViewSet,      basename='programme-level')
-router.register('levels',              LevelViewSet,               basename='level')
-router.register('classes',             ClassDefinitionViewSet,     basename='class')
-router.register('teachers',            TeacherProfileViewSet,      basename='teacher')
-router.register('teacher-classes',     TeacherClassViewSet,        basename='teacher-class')
-router.register('students',            StudentViewSet,             basename='student')
-router.register('guardians',           ParentGuardianViewSet,      basename='guardian')
-router.register('enrolments',          EnrolmentViewSet,           basename='enrolment')
-router.register('promotions',          PromotionViewSet,           basename='promotion')
-router.register('assessments',         AssessmentViewSet,          basename='assessment')
-router.register('marks',               MarkViewSet,                basename='mark')
-router.register('subjects',            SubjectViewSet,             basename='subject')
-router.register('subject-assignments', SubjectAssignmentViewSet,   basename='subject-assignment')
-router.register('class-results',       ClassResultsViewSet,        basename='class-results')
+router.register('years',               AcademicYearViewSet,      basename='academic-year')
+router.register('programmes',          ProgrammeViewSet,          basename='programme')
+router.register('programme-levels',    ProgrammeLevelViewSet,     basename='programme-level')
+router.register('levels',              LevelViewSet,              basename='level')
+router.register('classes',             ClassDefinitionViewSet,    basename='class')
+router.register('teachers',            TeacherProfileViewSet,     basename='teacher')
+router.register('teacher-classes',     TeacherClassViewSet,       basename='teacher-class')
+router.register('students',            StudentViewSet,            basename='student')
+router.register('guardians',           ParentGuardianViewSet,     basename='guardian')
+router.register('enrolments',          EnrolmentViewSet,          basename='enrolment')
+router.register('promotions',          PromotionViewSet,          basename='promotion')
+router.register('assessments',         AssessmentViewSet,         basename='assessment')
+router.register('marks',               MarkViewSet,               basename='mark')
+router.register('subjects',            SubjectViewSet,            basename='subject')
+router.register('subject-assignments', SubjectAssignmentViewSet,  basename='subject-assignment')
+router.register('subject-marks',       SubjectMarkRecordViewSet,  basename='subject-mark')
+router.register('class-results',       ClassResultsViewSet,       basename='class-results')
 
 urlpatterns = router.urls

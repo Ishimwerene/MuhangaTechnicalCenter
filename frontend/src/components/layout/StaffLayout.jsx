@@ -5,7 +5,7 @@ import {
   LayoutDashboard, CalendarDays, BookOpen, Users, TrendingUp,
   MessageSquare, LogOut, Menu, X, Bell,
   GraduationCap, UserCheck, UserCog, FileText, Image, Award, BookMarked,
-  ChevronRight,
+  ChevronRight, ClipboardCheck,
 } from 'lucide-react'
 import clsx from 'clsx'
 import logo from '@/assets/mtc-logo.png'
@@ -25,6 +25,7 @@ const NAV_GROUPS = [
     items: [
       { label: 'Marks & Results', to: '/staff/marks-results',  icon: Award },
       { label: 'Subject Marks',   to: '/staff/subject-marks',  icon: BookMarked },
+      { label: 'Class Review',    to: '/staff/class-review',   icon: ClipboardCheck },
       { label: 'SMS History',     to: '/staff/sms',            icon: MessageSquare },
     ],
   },
@@ -35,6 +36,7 @@ const NAV_GROUPS = [
       { label: 'Academic Years',  to: '/staff/academic-years',  icon: CalendarDays },
       { label: 'Classes',         to: '/staff/classes',          icon: BookOpen },
       { label: 'Marks & Results', to: '/staff/marks-results',    icon: Award },
+      { label: 'Class Review',    to: '/staff/class-review',     icon: ClipboardCheck },
     ],
   },
   {

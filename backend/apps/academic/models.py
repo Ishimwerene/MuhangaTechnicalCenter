@@ -338,8 +338,92 @@ class PromotionLogEntry(models.Model):
 
 
 # ─────────────────────────────────────────────────────────────
-# ASSESSMENTS & MARKS
+# SUBJECT MARK RECORD  (CAT + Exam per student per subject)
 # ─────────────────────────────────────────────────────────────
+class SubjectMarkRecord(models.Model):
+    """
+    Tracks CAT (continuous assessment test) and Final Exam marks
+    for a student in a subject, with a full approval workflow.
+
+    Workflow:
+      1. Subject teacher enters CAT marks → status = 'cat_draft'
+      2. Teacher submits CAT            → status = 'cat_submitted'  (locked for teacher)
+      3. Class teacher rejects CAT      → status = 'cat_draft'      (unlocked for teacher)
+      4. Teacher enters Exam marks      → status = 'exam_draft'
+      5. Teacher submits Exam           → status = 'exam_submitted' (locked for teacher)
+      6. Class teacher approves all     → status = 'approved'       (goes to DOS)
+      7. DOS approves                   → status = 'published'      (admin can send SMS)
+    """
+    STATUS_CAT_DRAFT       = 'cat_draft'
+    STATUS_CAT_SUBMITTED   = 'cat_submitted'
+    STATUS_EXAM_DRAFT      = 'exam_draft'
+    STATUS_EXAM_SUBMITTED  = 'exam_submitted'
+    STATUS_APPROVED        = 'approved'
+    STATUS_PUBLISHED       = 'published'
+    STATUS_REJECTED        = 'rejected'
+    STATUS_CHOICES = [
+        (STATUS_CAT_DRAFT,      'CAT Draft'),
+        (STATUS_CAT_SUBMITTED,  'CAT Submitted'),
+        (STATUS_EXAM_DRAFT,     'Exam Draft'),
+        (STATUS_EXAM_SUBMITTED, 'Exam Submitted'),
+        (STATUS_APPROVED,       'Approved'),
+        (STATUS_PUBLISHED,      'Published'),
+        (STATUS_REJECTED,       'Rejected'),
+    ]
+
+    subject_assignment = models.ForeignKey(
+        'SubjectAssignment', on_delete=models.CASCADE, related_name='mark_records'
+    )
+    student     = models.ForeignKey('Student', on_delete=models.PROTECT, related_name='subject_records')
+
+    # CAT marks
+    cat_mark        = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    cat_max         = models.PositiveSmallIntegerField(default=40)
+    cat_submitted_at= models.DateTimeField(null=True, blank=True)
+
+    # Exam marks
+    exam_mark       = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    exam_max        = models.PositiveSmallIntegerField(default=60)
+    exam_submitted_at= models.DateTimeField(null=True, blank=True)
+
+    # Total (CAT + Exam) — computed on save
+    total_mark      = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True)
+    position        = models.PositiveSmallIntegerField(null=True, blank=True)
+
+    # Workflow
+    status          = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_CAT_DRAFT)
+    rejection_reason= models.TextField(blank=True)
+    rejected_by     = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True,
+        on_delete=models.SET_NULL, related_name='rejected_records'
+    )
+    approved_by     = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True,
+        on_delete=models.SET_NULL, related_name='approved_records'
+    )
+    approved_at     = models.DateTimeField(null=True, blank=True)
+
+    entered_by      = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='entered_records'
+    )
+    created_at      = models.DateTimeField(auto_now_add=True)
+    updated_at      = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'subject_mark_record'
+        unique_together = ('subject_assignment', 'student')
+
+    def __str__(self):
+        return f'{self.student} – {self.subject_assignment.subject.name}'
+
+    def compute_total(self):
+        """Compute total = CAT + Exam."""
+        cat  = float(self.cat_mark  or 0)
+        exam = float(self.exam_mark or 0)
+        self.total_mark = cat + exam
+
+
+
 class Assessment(models.Model):
     STATUS_DRAFT     = 'draft'
     STATUS_OPEN      = 'open'

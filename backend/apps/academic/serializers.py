@@ -7,7 +7,7 @@ from .models import (
     Student, ParentGuardian, StudentGuardian,
     Enrolment, PromotionLog, PromotionLogEntry,
     Assessment, Mark,
-    Subject, SubjectAssignment,
+    Subject, SubjectAssignment, SubjectMarkRecord,
 )
 
 
@@ -45,7 +45,31 @@ class SubjectSerializer(serializers.ModelSerializer):
         return instance
 
 
-class SubjectAssignmentSerializer(serializers.ModelSerializer):
+class SubjectMarkRecordSerializer(serializers.ModelSerializer):
+    student_name     = serializers.CharField(source='student.full_name',         read_only=True)
+    student_number   = serializers.CharField(source='student.student_number',    read_only=True)
+    subject_name     = serializers.CharField(source='subject_assignment.subject.name', read_only=True)
+    class_label      = serializers.CharField(source='subject_assignment.class_def.label', read_only=True)
+    entered_by_name  = serializers.CharField(source='entered_by.full_name',      read_only=True)
+    approved_by_name = serializers.CharField(source='approved_by.full_name',     read_only=True)
+    rejected_by_name = serializers.CharField(source='rejected_by.full_name',     read_only=True)
+
+    class Meta:
+        model  = SubjectMarkRecord
+        fields = [
+            'id', 'subject_assignment', 'student', 'student_name', 'student_number',
+            'subject_name', 'class_label',
+            'cat_mark', 'cat_max', 'cat_submitted_at',
+            'exam_mark', 'exam_max', 'exam_submitted_at',
+            'total_mark', 'position',
+            'status', 'rejection_reason',
+            'entered_by_name', 'approved_by_name', 'rejected_by_name', 'approved_at',
+            'created_at', 'updated_at',
+        ]
+        read_only_fields = ['total_mark', 'position', 'cat_submitted_at',
+                            'exam_submitted_at', 'approved_at', 'created_at', 'updated_at']
+
+
     subject_name  = serializers.CharField(source='subject.name',              read_only=True)
     subject_code  = serializers.CharField(source='subject.code',              read_only=True)
     class_label   = serializers.CharField(source='class_def.label',           read_only=True)
