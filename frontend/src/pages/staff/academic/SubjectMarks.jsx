@@ -183,10 +183,12 @@ function SubjectMarksView({ assignment, onBack }) {
       const catInit  = {}; const examInit = {}
       const catAbs   = new Set(); const examAbs = new Set()
       ;(res.data?.results || res.data || []).forEach(r => {
+        // r.student is the integer student FK id
         if (r.cat_attendance  === 'absent') catAbs.add(r.student)
         if (r.exam_attendance === 'absent') examAbs.add(r.student)
-        if (r.cat_mark  !== null) catInit[r.student]  = String(r.cat_mark)
-        if (r.exam_mark !== null) examInit[r.student] = String(r.exam_mark)
+        // Restore saved marks so they show up when page reloads
+        if (r.cat_mark  !== null && r.cat_mark  !== undefined) catInit[r.student]  = String(r.cat_mark)
+        if (r.exam_mark !== null && r.exam_mark !== undefined) examInit[r.student] = String(r.exam_mark)
       })
       setCatMarks(catInit); setExamMarks(examInit)
       setCatAbsent(catAbs); setExamAbsent(examAbs)

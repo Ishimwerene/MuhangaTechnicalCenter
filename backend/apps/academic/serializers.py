@@ -77,8 +77,8 @@ class SubjectMarkRecordSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'subject_assignment', 'student', 'student_name', 'student_number',
             'subject_name', 'class_label',
-            'cat_mark', 'cat_max', 'cat_submitted_at',
-            'exam_mark', 'exam_max', 'exam_submitted_at',
+            'cat_mark', 'cat_max', 'cat_attendance', 'cat_submitted_at',
+            'exam_mark', 'exam_max', 'exam_attendance', 'exam_submitted_at',
             'total_mark', 'position',
             'status', 'rejection_reason',
             'entered_by_name', 'approved_by_name', 'rejected_by_name', 'approved_at',

@@ -1019,8 +1019,9 @@ class SubjectMarkRecordViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=['get'], url_path='class-summary')
     def class_summary(self, request):
         """
-        Class teacher view: all subjects + all students in their class,
-        with CAT, Exam and Total marks per student per subject.
+        Class teacher view: only subjects where teacher has SUBMITTED marks
+        (exam_submitted, approved, or published status).
+        Subjects still in draft are NOT shown to class teacher.
         """
         class_id = request.query_params.get('class_id')
         if not class_id:
@@ -1032,39 +1033,54 @@ class SubjectMarkRecordViewSet(viewsets.ModelViewSet):
 
         result = []
         for assignment in assignments:
+            # Only include this subject if at least one record is submitted/approved/published
+            submitted_statuses = (
+                SubjectMarkRecord.STATUS_EXAM_SUBMITTED,
+                SubjectMarkRecord.STATUS_APPROVED,
+                SubjectMarkRecord.STATUS_PUBLISHED,
+            )
+            has_submissions = SubjectMarkRecord.objects.filter(
+                subject_assignment=assignment,
+                status__in=submitted_statuses,
+            ).exists()
+
+            if not has_submissions:
+                continue  # Subject teacher hasn't submitted yet — skip
+
             records = SubjectMarkRecord.objects.filter(
                 subject_assignment=assignment
             ).select_related('student').order_by('-total_mark')
+
+            cat_max  = assignment.cat_max
+            exam_max = assignment.exam_max
 
             result.append({
                 'assignment_id':  assignment.id,
                 'subject_name':   assignment.subject.name,
                 'subject_code':   assignment.subject.code,
                 'teacher_name':   assignment.teacher.user.full_name,
-                'cat_max':        records.first().cat_max if records.exists() else 40,
-                'exam_max':       records.first().exam_max if records.exists() else 60,
+                'cat_max':        cat_max,
+                'exam_max':       exam_max,
                 'records': [
                     {
-                        'record_id':     r.id,
-                        'student_id':    r.student.id,
-                        'student_number':r.student.student_number,
-                        'student_name':  r.student.full_name,
-                        'cat_mark':      float(r.cat_mark)   if r.cat_mark   is not None else None,
-                        'exam_mark':     float(r.exam_mark)  if r.exam_mark  is not None else None,
-                        'total_mark':    float(r.total_mark) if r.total_mark is not None else None,
-                        'position':      r.position,
-                        'status':        r.status,
+                        'record_id':        r.id,
+                        'student_id':       r.student.id,
+                        'student_number':   r.student.student_number,
+                        'student_name':     r.student.full_name,
+                        'cat_mark':         float(r.cat_mark)   if r.cat_mark   is not None else None,
+                        'cat_attendance':   r.cat_attendance,
+                        'exam_mark':        float(r.exam_mark)  if r.exam_mark  is not None else None,
+                        'exam_attendance':  r.exam_attendance,
+                        'total_mark':       float(r.total_mark) if r.total_mark is not None else None,
+                        'position':         r.position,
+                        'status':           r.status,
                         'rejection_reason': r.rejection_reason,
                     }
                     for r in records
                 ],
-                'all_exam_submitted': records.exists() and all(
-                    r.status in (
-                        SubjectMarkRecord.STATUS_EXAM_SUBMITTED,
-                        SubjectMarkRecord.STATUS_APPROVED,
-                        SubjectMarkRecord.STATUS_PUBLISHED,
-                    ) for r in records
-                ),
+                'all_exam_submitted': all(
+                    r.status in submitted_statuses for r in records
+                ) if records.exists() else False,
             })
 
         return Response(result)
