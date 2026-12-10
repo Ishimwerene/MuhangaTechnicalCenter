@@ -1088,7 +1088,8 @@ class ClassResultsViewSet(viewsets.ViewSet):
         })
 
     @action(detail=False, methods=['get'], url_path='pending-reviews')
-    def pending_reviews(self, request):        """
+    def pending_reviews(self, request):
+        """
         For class teachers: returns all subject assessments submitted
         to them for review (status=submitted, submitted_to=this user).
         """
