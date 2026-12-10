@@ -1085,6 +1085,61 @@ class SubjectMarkRecordViewSet(viewsets.ModelViewSet):
 
         return Response(result)
 
+    @action(detail=False, methods=['post'], url_path='class-teacher-submit')
+    def class_teacher_submit(self, request):
+        """
+        Class teacher submits ALL approved subjects in a class to admin.
+        Only allowed if ALL subjects in the class are exam_submitted or approved.
+        POST { class_id }
+        """
+        from django.utils import timezone as tz
+        class_id = request.data.get('class_id')
+        if not class_id:
+            return Response({'detail': 'class_id is required.'}, status=400)
+
+        # Get all subject assignments for this class
+        assignments = SubjectAssignment.objects.filter(class_def_id=class_id)
+        total_assignments = assignments.count()
+
+        if total_assignments == 0:
+            return Response({'detail': 'No subjects assigned to this class.'}, status=400)
+
+        # Check all have been submitted (exam_submitted or already approved)
+        not_submitted = []
+        for a in assignments:
+            has_submission = SubjectMarkRecord.objects.filter(
+                subject_assignment=a,
+                status__in=['exam_submitted', 'approved', 'published'],
+            ).exists()
+            if not has_submission:
+                not_submitted.append(a.subject.name)
+
+        if not_submitted:
+            return Response({
+                'detail': f'Cannot submit — the following subjects have not been submitted yet: {", ".join(not_submitted)}',
+                'pending_subjects': not_submitted,
+            }, status=400)
+
+        # Approve all exam_submitted records for this class
+        updated = SubjectMarkRecord.objects.filter(
+            subject_assignment__class_def_id=class_id,
+            status='exam_submitted',
+        ).update(
+            status='approved',
+            approved_by=request.user,
+            approved_at=tz.now(),
+        )
+
+        # Recalculate positions per assignment
+        for a in assignments:
+            self._recalc_positions(a.id)
+
+        return Response({
+            'detail': f'All subjects approved and submitted to admin. {updated} records updated.',
+            'approved': updated,
+            'total_subjects': total_assignments,
+        })
+
     def _recalc_positions(self, assignment_id):
         """Recalculate positions for all records in an assignment."""
         records = list(

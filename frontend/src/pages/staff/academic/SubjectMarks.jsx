@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import {
@@ -179,21 +179,23 @@ function SubjectMarksView({ assignment, onBack }) {
   const { data: recordsData, isLoading, refetch } = useQuery({
     queryKey: ['subject-mark-records', assignment.assignment_id],
     queryFn:  () => getRecords(assignment.assignment_id),
-    onSuccess: (res) => {
-      const catInit  = {}; const examInit = {}
-      const catAbs   = new Set(); const examAbs = new Set()
-      ;(res.data?.results || res.data || []).forEach(r => {
-        // r.student is the integer student FK id
-        if (r.cat_attendance  === 'absent') catAbs.add(r.student)
-        if (r.exam_attendance === 'absent') examAbs.add(r.student)
-        // Restore saved marks so they show up when page reloads
-        if (r.cat_mark  !== null && r.cat_mark  !== undefined) catInit[r.student]  = String(r.cat_mark)
-        if (r.exam_mark !== null && r.exam_mark !== undefined) examInit[r.student] = String(r.exam_mark)
-      })
-      setCatMarks(catInit); setExamMarks(examInit)
-      setCatAbsent(catAbs); setExamAbsent(examAbs)
-    },
   })
+
+  // Restore marks from DB into state whenever records load
+  useEffect(() => {
+    if (!recordsData) return
+    const records = recordsData?.data?.results || recordsData?.data || []
+    const catInit  = {}; const examInit = {}
+    const catAbs   = new Set(); const examAbs = new Set()
+    records.forEach(r => {
+      if (r.cat_attendance  === 'absent') catAbs.add(r.student)
+      if (r.exam_attendance === 'absent') examAbs.add(r.student)
+      if (r.cat_mark  !== null && r.cat_mark  !== undefined) catInit[r.student]  = String(r.cat_mark)
+      if (r.exam_mark !== null && r.exam_mark !== undefined) examInit[r.student] = String(r.exam_mark)
+    })
+    setCatMarks(catInit); setExamMarks(examInit)
+    setCatAbsent(catAbs); setExamAbsent(examAbs)
+  }, [recordsData])
 
   const { data: enrolData, isLoading: loadingEnrol } = useQuery({
     queryKey: ['enrolments-class', assignment.class_id],

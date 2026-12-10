@@ -34,6 +34,7 @@ const getClassSummary     = (cid)   => api.get('/academic/subject-marks/class-su
 const rejectSubjectMarks  = (d)     => api.post('/academic/subject-marks/reject/', d)
 const approveMarks        = (d)     => api.post('/academic/subject-marks/approve/', d)
 const dosPublish          = (d)     => api.post('/academic/subject-marks/dos-publish/', d)
+const classTeacherSubmit  = (d)     => api.post('/academic/subject-marks/class-teacher-submit/', d)
 
 // ── Position badge ─────────────────────────────────────────────
 function PositionBadge({ pos }) {
@@ -73,6 +74,18 @@ function ClassResultsTab({ classId, classLabel, isAdmin }) {
     queryKey: ['class-totals', classId],
     queryFn:  () => getClassTotals(classId),
   })
+
+  // Check if all subjects approved — admin can only send SMS after all approved
+  const { data: summaryData } = useQuery({
+    queryKey: ['class-summary-check', classId],
+    queryFn:  () => api.get('/academic/subject-marks/class-summary/', { params: { class_id: classId } }),
+    enabled:  isAdmin,
+  })
+  const summarySubjects     = summaryData?.data || []
+  const allSubjectsApproved = summarySubjects.length > 0 && summarySubjects.every(s =>
+    s.records?.length > 0 && s.records.every(r => ['approved','published'].includes(r.status))
+  )
+  const canSendSMS = isAdmin && allSubjectsApproved
 
   const result      = data?.data
   const students    = result?.students || []
@@ -139,39 +152,48 @@ function ClassResultsTab({ classId, classLabel, isAdmin }) {
         </span>
       </div>
 
-      {/* SMS controls — admin only */}
+      {/* SMS controls — admin only, only after all subjects approved */}
       {isAdmin && (
-        <div className="card p-4 flex flex-wrap items-center gap-4">
-          <div>
-            <div className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">SMS Content</div>
-            <div className="flex gap-2">
-              {[
-                { key: 'cat',   label: 'CAT Results',      desc: 'Send CAT marks and rank' },
-                { key: 'exam',  label: 'Exam Results',     desc: 'Send Exam marks and rank' },
-                { key: 'total', label: 'Combined Results', desc: 'Send total (CAT+Exam) and final rank' },
-              ].map(opt => (
-                <button key={opt.key}
-                  onClick={() => setSmsMode(opt.key)}
-                  title={opt.desc}
-                  className={clsx('px-3 py-1.5 text-xs font-semibold transition-colors rounded',
-                    smsMode === opt.key ? 'bg-navy text-white' : 'bg-white border border-slate-200 text-slate-600 hover:border-navy hover:text-navy')}>
-                  {opt.label}
-                </button>
-              ))}
+        <div className="card p-4 space-y-3">
+          {!canSendSMS && (
+            <div className="alert-warn flex gap-2">
+              <AlertCircle size={14} className="flex-shrink-0 mt-0.5" />
+              <span className="text-sm">
+                SMS cannot be sent yet. All subjects must be approved by the class teacher first.
+                Go to <strong>Subject Reviews</strong> tab to check status.
+              </span>
             </div>
-          </div>
-          <div className="flex gap-2 ml-auto">
-            <button onClick={() => doSend(false)} disabled={smsMutation.isPending || selectedIds.size === 0}
-              className="btn-navy-staff flex items-center gap-2">
-              <Send size={15} />
-              {smsMutation.isPending ? 'Sending…' : `Send SMS ${selectedIds.size > 0 ? `(${selectedIds.size})` : ''}`}
-            </button>
-            <button onClick={() => doSend(true)} disabled={smsMutation.isPending || selectedIds.size === 0}
-              title="Force resend even if already sent"
-              className="btn-secondary flex items-center gap-2 text-amber-600 border-amber-300 hover:bg-amber-50">
-              <Send size={15} /> Force Resend
-            </button>
-          </div>
+          )}
+          {canSendSMS && (
+            <>
+              <div>
+                <div className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">SMS Content</div>
+                <div className="flex gap-2">
+                  {[
+                    { key: 'cat',   label: 'CAT Results',      desc: 'Send CAT marks and rank' },
+                    { key: 'exam',  label: 'Exam Results',     desc: 'Send Exam marks and rank' },
+                    { key: 'total', label: 'Combined Results', desc: 'Send total and final rank' },
+                  ].map(opt => (
+                    <button key={opt.key} onClick={() => setSmsMode(opt.key)} title={opt.desc}
+                      className={clsx('px-3 py-1.5 text-xs font-semibold transition-colors rounded',
+                        smsMode === opt.key ? 'bg-navy text-white' : 'bg-white border border-slate-200 text-slate-600 hover:border-navy hover:text-navy')}>
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="flex gap-2">
+                <button onClick={() => doSend(false)} disabled={smsMutation.isPending || selectedIds.size === 0}
+                  className="btn-navy-staff flex items-center gap-2">
+                  <Send size={15} /> Send SMS {selectedIds.size > 0 ? `(${selectedIds.size})` : ''}
+                </button>
+                <button onClick={() => doSend(true)} disabled={smsMutation.isPending || selectedIds.size === 0}
+                  className="btn-secondary flex items-center gap-2 text-amber-600 border-amber-300 hover:bg-amber-50">
+                  <Send size={15} /> Force Resend
+                </button>
+              </div>
+            </>
+          )}
         </div>
       )}
 
@@ -341,20 +363,49 @@ function SubjectReviewTab({ classId, isDOS }) {
     onError:   (err) => toast.error(err?.response?.data?.detail || 'Publish failed.'),
   })
 
+  const submitAllMutation = useMutation({
+    mutationFn: () => classTeacherSubmit({ class_id: classId }),
+    onSuccess: (res) => {
+      toast.success(res.data.detail)
+      qc.invalidateQueries({ queryKey: ['class-summary', classId] })
+      qc.invalidateQueries({ queryKey: ['class-totals', classId] })
+    },
+    onError: (err) => {
+      const d = err?.response?.data
+      if (d?.pending_subjects) {
+        toast.error(`Cannot submit — pending: ${d.pending_subjects.join(', ')}`)
+      } else {
+        toast.error(d?.detail || 'Submission failed.')
+      }
+    },
+  })
+
+  // Count how many subjects are fully submitted (exam_submitted or beyond)
+  const submittedCount = subjects.filter(s =>
+    s.records?.length > 0 && s.records.every(r => ['exam_submitted','approved','published'].includes(r.status))
+  ).length
+  const allSubmittedToClassTeacher = submittedCount === subjects.length && subjects.length > 0
+
   const pending  = subjects.filter(s => s.records?.some(r => r.status === 'exam_submitted')).length
   const approved = subjects.filter(s => s.records?.length > 0 && s.records.every(r => ['approved','published'].includes(r.status))).length
 
   if (!classId) return <div className="card text-center py-10 text-slate-400">Select a class first.</div>
   if (isLoading) return <div className="animate-pulse space-y-3">{[1,2,3].map(i => <div key={i} className="h-20 bg-slate-100 rounded" />)}</div>
-  if (subjects.length === 0) return <div className="card text-center py-10 text-slate-400">No subject assignments for this class.</div>
+  if (subjects.length === 0) return (
+    <div className="card text-center py-10 text-slate-400">
+      <BookMarked size={28} className="mx-auto text-slate-200 mb-2" />
+      <div className="font-semibold">No subjects submitted yet</div>
+      <p className="text-xs text-slate-300 mt-1">Subject teachers must submit their marks first.</p>
+    </div>
+  )
 
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-3 gap-3">
         {[
-          { label: 'Total Subjects',  value: subjects.length, color: 'bg-navy' },
-          { label: 'Pending Review',  value: pending,         color: 'bg-amber-500' },
-          { label: 'Approved',        value: approved,        color: 'bg-teal-500' },
+          { label: 'Subjects Submitted', value: subjects.length,  color: 'bg-navy' },
+          { label: 'Pending Review',      value: pending,          color: 'bg-amber-500' },
+          { label: 'Approved',            value: approved,         color: 'bg-teal-500' },
         ].map(s => (
           <div key={s.label} className="card-tight flex items-center gap-3">
             <div className={`w-8 h-8 rounded-lg ${s.color} flex items-center justify-center`}><ClipboardCheck size={14} className="text-white" /></div>
@@ -363,8 +414,31 @@ function SubjectReviewTab({ classId, isDOS }) {
         ))}
       </div>
 
-      {pending > 0 && !isDOS && (
-        <div className="alert-warn flex gap-2"><AlertCircle size={15} className="flex-shrink-0 mt-0.5" /><span><strong>{pending} subject(s)</strong> awaiting your approval.</span></div>
+      {/* Submit ALL to admin button — class teacher only, after all approved */}
+      {!isDOS && allSubmittedToClassTeacher && (
+        <div className="bg-teal-50 border border-teal-200 rounded-xl p-4 flex items-center justify-between gap-4">
+          <div>
+            <div className="font-semibold text-navy">All {subjects.length} subjects reviewed</div>
+            <div className="text-xs text-slate-500 mt-0.5">
+              Click to approve all and submit to admin for final publishing and SMS.
+            </div>
+          </div>
+          <button onClick={() => submitAllMutation.mutate()} disabled={submitAllMutation.isPending}
+            className="btn-primary flex items-center gap-2 flex-shrink-0">
+            <Send size={15} />
+            {submitAllMutation.isPending ? 'Submitting…' : 'Submit All to Admin'}
+          </button>
+        </div>
+      )}
+
+      {!isDOS && !allSubmittedToClassTeacher && subjects.length > 0 && (
+        <div className="alert-info flex gap-2">
+          <AlertCircle size={15} className="text-blue-500 flex-shrink-0 mt-0.5" />
+          <span className="text-sm">
+            <strong>{submittedCount}/{subjects.length}</strong> subjects fully submitted.
+            Review and approve each subject below, then submit all to admin.
+          </span>
+        </div>
       )}
 
       {subjects.map(s => {
