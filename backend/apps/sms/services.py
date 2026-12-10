@@ -211,7 +211,130 @@ def send_sms_batch(assessment_id: int, sent_by) -> dict:
     }
 
 
-def send_sms_to_students(assessment_id: int, student_ids: list, sent_by, force: bool = False) -> dict:
+def send_class_total_sms(class_id: int, student_ids: list, sent_by, force: bool = False) -> dict:
+    """
+    Send SMS to students based on their grand total from all subjects.
+    Message includes total marks and position in class.
+    """
+    from apps.academic.models import Student, StudentGuardian, SubjectMarkRecord, SubjectAssignment
+    from django.db.models import Sum
+
+    template = _get_active_template()
+    if not template:
+        return {'batch_ref': '', 'sent': 0, 'failed': 0, 'skipped': 0,
+                'error': 'No active SMS template found.'}
+
+    # Build class totals and rankings
+    all_enrolments = __import__('apps.academic.models', fromlist=['Enrolment']).Enrolment
+    from apps.academic.models import Enrolment
+    enrolments = Enrolment.objects.filter(
+        class_def_id=class_id, status='active'
+    ).select_related('student', 'class_def')
+
+    class_label = str(enrolments.first().class_def) if enrolments.exists() else f'Class {class_id}'
+
+    # Calculate totals for ranking
+    all_totals = []
+    for e in enrolments:
+        agg = SubjectMarkRecord.objects.filter(
+            student=e.student,
+            subject_assignment__class_def_id=class_id,
+            total_mark__isnull=False,
+        ).aggregate(grand=Sum('total_mark'))
+        all_totals.append((e.student, float(agg['grand'] or 0)))
+
+    # Sort and rank
+    all_totals.sort(key=lambda x: x[1], reverse=True)
+    rank_map = {}
+    position = 1
+    for i, (student, total) in enumerate(all_totals):
+        if i > 0 and total < all_totals[i-1][1]:
+            position = i + 1
+        rank_map[student.id] = (total, position)
+
+    batch_ref  = str(uuid.uuid4())
+    sent_count = failed_count = skipped = 0
+
+    for student_id in student_ids:
+        student = Student.objects.filter(pk=student_id).first()
+        if not student:
+            skipped += 1
+            continue
+
+        total, pos = rank_map.get(student_id, (0, 0))
+        if total == 0:
+            skipped += 1
+            continue
+
+        guardian_link = StudentGuardian.objects.filter(
+            student_id=student_id, is_primary_contact=True
+        ).select_related('guardian').first() or \
+            StudentGuardian.objects.filter(student_id=student_id).select_related('guardian').first()
+
+        if not guardian_link or not guardian_link.guardian.phone:
+            skipped += 1
+            continue
+
+        guardian = guardian_link.guardian
+
+        # Duplicate check
+        if not force and SMSLog.objects.filter(
+            student_id=student_id,
+            phone_number=guardian.phone,
+            send_batch_ref__startswith='CLASS_TOTAL_',
+            status__in=[SMSLog.STATUS_SENT, SMSLog.STATUS_DELIVERED],
+        ).exists():
+            skipped += 1
+            continue
+
+        message = build_message(
+            template,
+            student_name=student.full_name,
+            class_name=class_label,
+            mark=int(total),
+            position=pos,
+        )
+
+        # Find or create a summary assessment for this class
+        from apps.academic.models import Assessment, ClassDefinition
+        class_def = ClassDefinition.objects.get(pk=class_id)
+        summary_assessment, _ = Assessment.objects.get_or_create(
+            class_def=class_def,
+            name=f'{class_def} — Class Total Summary',
+            defaults={'max_mark': 0, 'status': 'published', 'created_by': sent_by},
+        )
+
+        log = SMSLog.objects.create(
+            assessment=summary_assessment,
+            student_id=student_id,
+            guardian=guardian,
+            template=template,
+            message_text=message,
+            phone_number=guardian.phone,
+            send_batch_ref=f'CLASS_TOTAL_{batch_ref[:8]}',
+            sent_by=sent_by,
+        )
+
+        result = send_single_sms(guardian.phone, message)
+        if result['success']:
+            log.status = SMSLog.STATUS_SENT
+            log.provider_msg_id = result['provider_msg_id']
+            log.sent_at = timezone.now()
+            sent_count += 1
+        else:
+            log.status = SMSLog.STATUS_FAILED
+            failed_count += 1
+        log.save()
+
+    return {
+        'batch_ref': batch_ref,
+        'sent':      sent_count,
+        'failed':    failed_count,
+        'skipped':   skipped,
+        'total':     sent_count + failed_count,
+    }
+
+
     """
     Send SMS to specific students (selected by admin).
     force=True allows resending even if already sent.

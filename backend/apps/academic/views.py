@@ -1013,9 +1013,82 @@ class ClassResultsViewSet(viewsets.ViewSet):
             })
         return Response(result)
 
-    @action(detail=False, methods=['get'], url_path='pending-reviews')
-    def pending_reviews(self, request):
+    @action(detail=False, methods=['get'], url_path='class-totals')
+    def class_totals(self, request):
         """
+        Compute total marks for each student in a class
+        by summing all approved/published SubjectMarkRecord totals.
+        Returns students sorted by total (highest first) with rank.
+        GET /api/academic/class-results/class-totals/?class_id=X
+        """
+        class_id = request.query_params.get('class_id')
+        if not class_id:
+            return Response({'detail': 'class_id is required.'}, status=400)
+
+        # Get all enrolments for this class
+        enrolments = Enrolment.objects.filter(
+            class_def_id=class_id, status='active'
+        ).select_related('student')
+
+        # For each student, sum all subject totals
+        from django.db.models import Sum, Count
+        results = []
+        for enrolment in enrolments:
+            student = enrolment.student
+
+            # Sum total_mark across all subject assignments for this class
+            subject_totals = SubjectMarkRecord.objects.filter(
+                student=student,
+                subject_assignment__class_def_id=class_id,
+                total_mark__isnull=False,
+            ).aggregate(
+                grand_total=Sum('total_mark'),
+                subjects_done=Count('id'),
+            )
+
+            # Count how many subjects exist for this class
+            total_subjects = SubjectAssignment.objects.filter(
+                class_def_id=class_id
+            ).count()
+
+            grand_total   = float(subject_totals['grand_total'] or 0)
+            subjects_done = subject_totals['subjects_done'] or 0
+
+            # Get guardian
+            guardian = student.guardians.select_related('guardian').filter(
+                is_primary_contact=True
+            ).first() or student.guardians.select_related('guardian').first()
+
+            results.append({
+                'student_id':     student.id,
+                'student_number': student.student_number,
+                'full_name':      student.full_name,
+                'gender':         student.gender,
+                'grand_total':    round(grand_total, 2),
+                'subjects_done':  subjects_done,
+                'total_subjects': total_subjects,
+                'is_complete':    subjects_done >= total_subjects and total_subjects > 0,
+                'has_guardian':   guardian is not None,
+                'guardian_phone': guardian.guardian.phone if guardian else None,
+                'position':       None,  # filled below
+            })
+
+        # Sort by grand_total descending and assign positions
+        results.sort(key=lambda x: x['grand_total'], reverse=True)
+        position = 1
+        for i, r in enumerate(results):
+            if i > 0 and r['grand_total'] < results[i - 1]['grand_total']:
+                position = i + 1
+            r['position'] = position
+
+        return Response({
+            'class_id':       int(class_id),
+            'total_students': len(results),
+            'students':       results,
+        })
+
+    @action(detail=False, methods=['get'], url_path='pending-reviews')
+    def pending_reviews(self, request):        """
         For class teachers: returns all subject assessments submitted
         to them for review (status=submitted, submitted_to=this user).
         """

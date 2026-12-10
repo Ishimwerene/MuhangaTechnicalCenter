@@ -68,58 +68,29 @@ function SubjectStatus({ status }) {
 }
 
 // ═══════════════════════════════════════════════════════════════
-// CLASS MARKS ENTRY (class teacher enters marks for own class)
+// CLASS MARKS ENTRY — now shows auto-calculated totals from subjects
 // ═══════════════════════════════════════════════════════════════
 function ClassMarksEntry({ classId, classLabel, onBack, isAdmin }) {
-  const qc = useQueryClient()
-  const [localMarks,   setLocalMarks]   = useState({})
-  const [selectedIds,  setSelectedIds]  = useState(new Set())
-  const [assessmentId, setAssessmentId] = useState(null)
-  const [dirty,        setDirty]        = useState(false)
+  const [selectedIds, setSelectedIds] = useState(new Set())
 
   const { data, isLoading, refetch } = useQuery({
-    queryKey: ['class-students', classId, assessmentId],
-    queryFn:  () => getClassStudents(classId, assessmentId),
-    onSuccess: (res) => {
-      const d = res.data
-      if (d.assessment_id && !assessmentId) setAssessmentId(d.assessment_id)
-      const init = {}
-      d.students.forEach(s => {
-        init[s.student_id] = s.mark_value !== null && s.mark_value !== undefined ? String(s.mark_value) : ''
-      })
-      setLocalMarks(init)
-      setDirty(false)
-    },
+    queryKey:  ['class-totals', classId],
+    queryFn:   () => api.get('/academic/class-results/class-totals/', { params: { class_id: classId } }),
+    refetchInterval: 30000,  // auto-refresh every 30s
   })
 
   const result      = data?.data
   const students    = result?.students || []
   const totalStudents = students.length
-  const marked      = students.filter(s => localMarks[s.student_id] !== '' && localMarks[s.student_id] !== undefined).length
-  const sorted      = [...students].sort((a, b) => {
-    const ma = parseFloat(localMarks[a.student_id] ?? a.mark_value ?? -1)
-    const mb = parseFloat(localMarks[b.student_id] ?? b.mark_value ?? -1)
-    return mb - ma
-  })
-
-  const saveMutation = useMutation({
-    mutationFn: () => saveMarks({
-      assessment_id: assessmentId || result?.assessment_id,
-      marks: students.map(s => ({
-        student_id: s.student_id,
-        mark_value: localMarks[s.student_id] !== '' && localMarks[s.student_id] !== undefined
-          ? parseFloat(localMarks[s.student_id]) : null,
-      })),
-    }),
-    onSuccess: () => { toast.success('Marks saved and positions calculated.'); setDirty(false); refetch() },
-    onError:   (err) => toast.error(err?.response?.data?.detail || 'Save failed.'),
-  })
+  const complete    = students.filter(s => s.is_complete).length
 
   const smsMutation = useMutation({
-    mutationFn: ({ studentIds, force }) => sendSMS({
-      assessment_id: assessmentId || result?.assessment_id,
+    mutationFn: ({ studentIds, force }) => api.post('/academic/class-results/send-sms/', {
+      assessment_id: null,
       student_ids:   studentIds,
       force:         force || false,
+      use_totals:    true,
+      class_id:      classId,
     }),
     onSuccess: (res) => {
       const d = res.data
@@ -130,18 +101,14 @@ function ClassMarksEntry({ classId, classLabel, onBack, isAdmin }) {
     onError: (err) => toast.error(err?.response?.data?.detail || 'SMS failed.'),
   })
 
-  const toggleSelect    = (id)  => setSelectedIds(p => { const s = new Set(p); s.has(id) ? s.delete(id) : s.add(id); return s })
-  const toggleSelectAll = ()    => setSelectedIds(selectedIds.size === students.length ? new Set() : new Set(students.map(s => s.student_id)))
-  const sendToSelected  = (force = false) => {
-    if (selectedIds.size === 0) { toast.error('Select at least one student.'); return }
-    if (dirty) { toast.error('Save marks first.'); return }
-    smsMutation.mutate({ studentIds: [...selectedIds], force })
-  }
+  const toggleSelect    = (id) => setSelectedIds(p => { const s = new Set(p); s.has(id) ? s.delete(id) : s.add(id); return s })
+  const toggleSelectAll = ()   => setSelectedIds(selectedIds.size === students.length ? new Set() : new Set(students.map(s => s.student_id)))
 
   if (isLoading) return <div className="p-8 animate-pulse space-y-3">{[1,2,3,4,5].map(i => <div key={i} className="h-12 bg-slate-100 rounded" />)}</div>
 
   return (
     <div className="space-y-5">
+      {/* Header */}
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div className="flex items-center gap-3">
           <button onClick={onBack} className="btn-secondary flex items-center gap-1.5">
@@ -149,69 +116,139 @@ function ClassMarksEntry({ classId, classLabel, onBack, isAdmin }) {
           </button>
           <div>
             <h2 className="text-lg font-bold text-navy">{classLabel}</h2>
-            <p className="text-xs text-slate-400">{result?.assessment_name}</p>
+            <p className="text-xs text-slate-400">
+              Totals calculated from all approved subject marks
+            </p>
           </div>
         </div>
-        <div className="flex items-center gap-3 flex-wrap">
-          <span className="text-xs text-slate-400">{marked}/{totalStudents} marks</span>
-          <button onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending || !dirty} className="btn-primary flex items-center gap-2">
-            <Save size={15} /> {saveMutation.isPending ? 'Saving…' : 'Save & Rank'}
-          </button>
-          {isAdmin && (
-            <>
-              <button onClick={() => sendToSelected(false)} disabled={smsMutation.isPending || selectedIds.size === 0}
-                className="btn-navy-staff flex items-center gap-2">
-                <Send size={15} /> Send SMS {selectedIds.size > 0 ? `(${selectedIds.size})` : ''}
-              </button>
-              <button onClick={() => sendToSelected(true)} disabled={smsMutation.isPending || selectedIds.size === 0}
-                title="Force resend even if already sent"
-                className="btn-secondary flex items-center gap-2 text-amber-600 border-amber-300 hover:bg-amber-50">
-                <Send size={15} /> Force Resend
-              </button>
-            </>
-          )}
-        </div>
+        {isAdmin && (
+          <div className="flex items-center gap-3 flex-wrap">
+            <button
+              onClick={() => smsMutation.mutate({ studentIds: [...selectedIds], force: false })}
+              disabled={smsMutation.isPending || selectedIds.size === 0}
+              className="btn-navy-staff flex items-center gap-2">
+              <Send size={15} /> Send SMS {selectedIds.size > 0 ? `(${selectedIds.size})` : ''}
+            </button>
+            <button
+              onClick={() => smsMutation.mutate({ studentIds: [...selectedIds], force: true })}
+              disabled={smsMutation.isPending || selectedIds.size === 0}
+              className="btn-secondary flex items-center gap-2 text-amber-600 border-amber-300 hover:bg-amber-50">
+              <Send size={15} /> Force Resend
+            </button>
+          </div>
+        )}
       </div>
 
-      {dirty && <div className="alert-warn flex gap-2"><AlertCircle size={15} className="flex-shrink-0 mt-0.5" /><span>Unsaved marks — save before sending SMS.</span></div>}
+      {/* Stats */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        {[
+          { label: 'Total Students',       value: totalStudents,              color: 'bg-navy' },
+          { label: 'All Subjects Complete', value: complete,                  color: 'bg-teal-500' },
+          { label: 'Incomplete',            value: totalStudents - complete,  color: 'bg-amber-500' },
+          { label: 'Selected for SMS',      value: selectedIds.size,          color: 'bg-indigo-500' },
+        ].map(s => (
+          <div key={s.label} className="card-tight flex items-center gap-3">
+            <div className={`w-9 h-9 rounded-lg ${s.color} flex items-center justify-center`}>
+              <Users size={15} className="text-white" />
+            </div>
+            <div>
+              <div className="text-xl font-bold text-navy">{s.value}</div>
+              <div className="text-xs text-slate-400">{s.label}</div>
+            </div>
+          </div>
+        ))}
+      </div>
 
+      {/* Info */}
+      <div className="alert-info flex gap-2">
+        <AlertCircle size={15} className="text-blue-500 flex-shrink-0 mt-0.5" />
+        <span className="text-sm">
+          Student totals are automatically calculated from all approved subject marks (CAT + Exam).
+          Marks update when subject teachers submit and class teacher approves.
+          Use the <strong>Subject Reviews</strong> tab to approve pending subject marks.
+        </span>
+      </div>
+
+      {/* Table */}
       <div className="card p-0 overflow-hidden">
         <table className="data-table">
           <thead>
             <tr>
-              <th className="w-10">{isAdmin && <button onClick={toggleSelectAll} className="text-slate-400 hover:text-teal-500">{selectedIds.size === students.length && students.length > 0 ? <CheckSquare size={16} className="text-teal-500" /> : <Square size={16} />}</button>}</th>
+              <th className="w-10">
+                {isAdmin && (
+                  <button onClick={toggleSelectAll} className="text-slate-400 hover:text-teal-500">
+                    {selectedIds.size === students.length && students.length > 0
+                      ? <CheckSquare size={16} className="text-teal-500" />
+                      : <Square size={16} />}
+                  </button>
+                )}
+              </th>
               <th>Rank</th>
               <th>Student No.</th>
               <th>Full Name</th>
-              <th>Gender</th>
-              <th className="w-36">Mark (0–100)</th>
+              <th>Subjects Done</th>
+              <th>Total Marks</th>
               <th>Guardian</th>
               {isAdmin && <th>SMS</th>}
             </tr>
           </thead>
           <tbody>
-            {sorted.map((s, idx) => {
+            {students.map(s => {
               const isSelected = selectedIds.has(s.student_id)
-              const markVal    = localMarks[s.student_id] ?? ''
-              const displayPos = s.position ?? (markVal !== '' ? idx + 1 : null)
               return (
                 <tr key={s.student_id} className={clsx('transition-colors', isSelected && 'bg-teal-50/60')}>
-                  <td>{isAdmin && <button onClick={() => toggleSelect(s.student_id)} className="text-slate-400 hover:text-teal-500">{isSelected ? <CheckSquare size={16} className="text-teal-500" /> : <Square size={16} />}</button>}</td>
-                  <td><PositionBadge pos={displayPos} /></td>
-                  <td className="font-mono text-xs text-slate-500">{s.student_number}</td>
-                  <td><div className="flex items-center gap-2"><div className="w-7 h-7 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-700 text-xs font-bold flex-shrink-0">{s.full_name?.[0]?.toUpperCase()}</div><span className="font-semibold text-navy">{s.full_name}</span></div></td>
-                  <td className="text-slate-500">{s.gender || '—'}</td>
                   <td>
-                    <input type="number" min={0} max={100} step={0.5} value={markVal}
-                      onChange={e => { setLocalMarks(p => ({ ...p, [s.student_id]: e.target.value })); setDirty(true) }}
-                      placeholder="—"
-                      className={clsx('w-24 border rounded px-3 py-1.5 text-sm text-center font-semibold focus:outline-none focus:ring-2 focus:ring-teal-500/30',
-                        markVal !== '' ? 'border-teal-300 bg-teal-50 text-navy' : 'border-slate-200 bg-white text-slate-400')} />
+                    {isAdmin && (
+                      <button onClick={() => toggleSelect(s.student_id)} className="text-slate-400 hover:text-teal-500">
+                        {isSelected ? <CheckSquare size={16} className="text-teal-500" /> : <Square size={16} />}
+                      </button>
+                    )}
                   </td>
-                  <td>{s.has_guardian ? <span className="flex items-center gap-1 text-xs text-emerald-600"><CheckCircle2 size={11} />{s.guardian_phone}</span> : <span className="flex items-center gap-1 text-xs text-amber-500"><AlertCircle size={11} />No guardian</span>}</td>
+                  <td>
+                    {s.position ? (
+                      <span className={clsx('inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold',
+                        s.position === 1 ? 'bg-yellow-400 text-yellow-900' :
+                        s.position === 2 ? 'bg-slate-300 text-slate-700' :
+                        s.position === 3 ? 'bg-amber-500 text-white' : 'bg-blue-100 text-blue-700')}>
+                        {s.position <= 3 && <Medal size={10} />}
+                        {s.position}{s.position === 1 ? 'st' : s.position === 2 ? 'nd' : s.position === 3 ? 'rd' : 'th'}
+                      </span>
+                    ) : <span className="text-slate-300">—</span>}
+                  </td>
+                  <td className="font-mono text-xs text-slate-500">{s.student_number}</td>
+                  <td>
+                    <div className="flex items-center gap-2">
+                      <div className="w-7 h-7 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-700 text-xs font-bold flex-shrink-0">
+                        {s.full_name?.[0]?.toUpperCase()}
+                      </div>
+                      <span className="font-semibold text-navy">{s.full_name}</span>
+                    </div>
+                  </td>
+                  <td>
+                    <span className={clsx('text-sm font-semibold',
+                      s.is_complete ? 'text-teal-600' : 'text-amber-500')}>
+                      {s.subjects_done}/{s.total_subjects}
+                    </span>
+                    {!s.is_complete && (
+                      <span className="text-xs text-amber-500 ml-1">pending</span>
+                    )}
+                  </td>
+                  <td>
+                    {s.grand_total > 0
+                      ? <span className="font-bold text-navy text-base">{s.grand_total}</span>
+                      : <span className="text-slate-300">—</span>
+                    }
+                  </td>
+                  <td>
+                    {s.has_guardian
+                      ? <span className="flex items-center gap-1 text-xs text-emerald-600"><CheckCircle2 size={11} />{s.guardian_phone}</span>
+                      : <span className="flex items-center gap-1 text-xs text-amber-500"><AlertCircle size={11} />No guardian</span>
+                    }
+                  </td>
                   {isAdmin && (
                     <td>
-                      <button onClick={() => { if (dirty) { toast.error('Save first.'); return } if (!s.has_guardian) { toast.error('No guardian.'); return } smsMutation.mutate({ studentIds: [s.student_id], force: false }) }}
+                      <button
+                        onClick={() => { if (!s.has_guardian) { toast.error('No guardian contact.'); return } smsMutation.mutate({ studentIds: [s.student_id], force: false }) }}
                         disabled={smsMutation.isPending || !s.has_guardian}
                         className={clsx('btn-secondary btn-sm flex items-center gap-1', !s.has_guardian && 'opacity-40 cursor-not-allowed')}>
                         <MessageSquare size={12} /> SMS
@@ -221,13 +258,25 @@ function ClassMarksEntry({ classId, classLabel, onBack, isAdmin }) {
                 </tr>
               )
             })}
-            {students.length === 0 && <tr><td colSpan={8} className="text-center py-14 text-slate-400">No students enrolled in this class.</td></tr>}
+            {students.length === 0 && (
+              <tr>
+                <td colSpan={8} className="text-center py-14">
+                  <Users size={32} className="mx-auto text-slate-200 mb-3" />
+                  <div className="font-semibold text-slate-400">No students enrolled in this class</div>
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>
+
+      <div className="flex justify-end">
+        <button onClick={() => refetch()} className="btn-secondary flex items-center gap-2 text-xs">
+          Refresh Totals
+        </button>
+      </div>
     </div>
   )
-}
 
 // ═══════════════════════════════════════════════════════════════
 // REJECT MODAL
