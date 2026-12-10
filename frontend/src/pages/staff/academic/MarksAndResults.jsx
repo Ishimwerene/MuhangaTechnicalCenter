@@ -1,25 +1,23 @@
 /**
- * MarksAndResults — unified page for:
+ * MarksAndResults — unified page
  *
  * CLASS TEACHER:
- *   Tab 1 "My Class Marks"  — enter marks for own class, Save & Rank
- *   Tab 2 "Subject Reviews" — review CAT/Exam submitted by subject teachers
- *                             → Approve or Reject with reason
+ *   Tab 1 "Class Results"   — auto-calculated totals from all subjects, rank students, SMS options
+ *   Tab 2 "Subject Reviews" — review/approve/reject subject marks per subject
  *
  * ADMIN / DOS:
- *   Tab 1 "All Classes"     — overview of every class and marks status
- *   Tab 2 "Review"          — see approved marks, Reject back to class teacher OR Publish
- *   Tab 3 "SMS"             — send SMS after publishing
+ *   Same tabs but with SMS sending enabled
+ *   Drill: Programme → Level → Class → tabs
  */
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import toast from 'react-hot-toast'
 import {
-  BookOpen, ChevronRight, Users, Award, Save, Send,
+  BookOpen, ChevronRight, Users, Award, Send,
   CheckSquare, Square, MessageSquare, Medal, ArrowLeft,
   AlertCircle, CheckCircle2, BookMarked, ThumbsUp, XCircle,
-  ClipboardCheck, X, ChevronDown, ChevronUp, Eye,
+  ClipboardCheck, X, ChevronDown, ChevronUp,
 } from 'lucide-react'
 import api from '@/api/client'
 import useAuthStore from '@/store/authStore'
@@ -27,10 +25,7 @@ import clsx from 'clsx'
 
 // ── API ────────────────────────────────────────────────────────
 const getProgrammes       = ()      => api.get('/academic/class-results/programmes/')
-const getClassStudents    = (cid, aid) => api.get('/academic/class-results/class-students/', {
-  params: { class_id: cid, ...(aid ? { assessment_id: aid } : {}) },
-})
-const saveMarks           = (d)     => api.post('/academic/class-results/save-marks/', d)
+const getClassTotals      = (cid)   => api.get('/academic/class-results/class-totals/', { params: { class_id: cid } })
 const sendSMS             = (d)     => api.post('/academic/class-results/send-sms/', d)
 const getPendingReviews   = ()      => api.get('/academic/class-results/pending-reviews/')
 const approveSubjectMarks = (aid)   => api.post('/academic/class-results/approve-subject-marks/', { assessment_id: aid })
@@ -53,7 +48,7 @@ function PositionBadge({ pos }) {
   )
 }
 
-// ── Status badge ───────────────────────────────────────────────
+// ── Subject status badge ───────────────────────────────────────
 function SubjectStatus({ status }) {
   const cfg = {
     cat_draft:      { label: 'CAT Draft',       cls: 'badge-slate' },
@@ -68,15 +63,15 @@ function SubjectStatus({ status }) {
 }
 
 // ═══════════════════════════════════════════════════════════════
-// CLASS MARKS ENTRY — now shows auto-calculated totals from subjects
+// CLASS RESULTS TAB — auto-calculated totals + SMS options
 // ═══════════════════════════════════════════════════════════════
-function ClassMarksEntry({ classId, classLabel, onBack, isAdmin }) {
+function ClassResultsTab({ classId, classLabel, isAdmin }) {
   const [selectedIds, setSelectedIds] = useState(new Set())
+  const [smsMode,     setSmsMode]     = useState('total') // 'cat' | 'exam' | 'total'
 
   const { data, isLoading, refetch } = useQuery({
-    queryKey:  ['class-totals', classId],
-    queryFn:   () => api.get('/academic/class-results/class-totals/', { params: { class_id: classId } }),
-    refetchInterval: 30000,  // auto-refresh every 30s
+    queryKey: ['class-totals', classId],
+    queryFn:  () => getClassTotals(classId),
   })
 
   const result      = data?.data
@@ -85,67 +80,43 @@ function ClassMarksEntry({ classId, classLabel, onBack, isAdmin }) {
   const complete    = students.filter(s => s.is_complete).length
 
   const smsMutation = useMutation({
-    mutationFn: ({ studentIds, force }) => api.post('/academic/class-results/send-sms/', {
-      assessment_id: null,
-      student_ids:   studentIds,
-      force:         force || false,
-      use_totals:    true,
-      class_id:      classId,
-    }),
+    mutationFn: (payload) => sendSMS(payload),
     onSuccess: (res) => {
       const d = res.data
       if (d.sent > 0) toast.success(`SMS sent to ${d.sent} parent${d.sent > 1 ? 's' : ''}.`)
-      else toast.error(`All skipped — already sent. Use Force Resend.`)
+      else toast.error('All skipped — already sent. Use Force Resend.')
       setSelectedIds(new Set())
     },
     onError: (err) => toast.error(err?.response?.data?.detail || 'SMS failed.'),
   })
 
+  const doSend = (force = false) => {
+    if (selectedIds.size === 0) { toast.error('Select at least one student.'); return }
+    smsMutation.mutate({
+      assessment_id: null,
+      student_ids:   [...selectedIds],
+      force,
+      use_totals:    true,
+      class_id:      classId,
+      sms_mode:      smsMode,   // 'cat' | 'exam' | 'total'
+    })
+  }
+
   const toggleSelect    = (id) => setSelectedIds(p => { const s = new Set(p); s.has(id) ? s.delete(id) : s.add(id); return s })
   const toggleSelectAll = ()   => setSelectedIds(selectedIds.size === students.length ? new Set() : new Set(students.map(s => s.student_id)))
 
-  if (isLoading) return <div className="p-8 animate-pulse space-y-3">{[1,2,3,4,5].map(i => <div key={i} className="h-12 bg-slate-100 rounded" />)}</div>
+  if (isLoading) return <div className="p-8 animate-pulse space-y-3">{[1,2,3,4].map(i => <div key={i} className="h-12 bg-slate-100 rounded" />)}</div>
 
   return (
-    <div className="space-y-5">
-      {/* Header */}
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <div className="flex items-center gap-3">
-          <button onClick={onBack} className="btn-secondary flex items-center gap-1.5">
-            <ArrowLeft size={14} /> Back
-          </button>
-          <div>
-            <h2 className="text-lg font-bold text-navy">{classLabel}</h2>
-            <p className="text-xs text-slate-400">
-              Totals calculated from all approved subject marks
-            </p>
-          </div>
-        </div>
-        {isAdmin && (
-          <div className="flex items-center gap-3 flex-wrap">
-            <button
-              onClick={() => smsMutation.mutate({ studentIds: [...selectedIds], force: false })}
-              disabled={smsMutation.isPending || selectedIds.size === 0}
-              className="btn-navy-staff flex items-center gap-2">
-              <Send size={15} /> Send SMS {selectedIds.size > 0 ? `(${selectedIds.size})` : ''}
-            </button>
-            <button
-              onClick={() => smsMutation.mutate({ studentIds: [...selectedIds], force: true })}
-              disabled={smsMutation.isPending || selectedIds.size === 0}
-              className="btn-secondary flex items-center gap-2 text-amber-600 border-amber-300 hover:bg-amber-50">
-              <Send size={15} /> Force Resend
-            </button>
-          </div>
-        )}
-      </div>
+    <div className="space-y-4">
 
       {/* Stats */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         {[
-          { label: 'Total Students',       value: totalStudents,              color: 'bg-navy' },
-          { label: 'All Subjects Complete', value: complete,                  color: 'bg-teal-500' },
-          { label: 'Incomplete',            value: totalStudents - complete,  color: 'bg-amber-500' },
-          { label: 'Selected for SMS',      value: selectedIds.size,          color: 'bg-indigo-500' },
+          { label: 'Total Students',         value: totalStudents,             color: 'bg-navy' },
+          { label: 'All Subjects Complete',   value: complete,                 color: 'bg-teal-500' },
+          { label: 'Incomplete',              value: totalStudents - complete, color: 'bg-amber-500' },
+          { label: 'Selected',                value: selectedIds.size,         color: 'bg-indigo-500' },
         ].map(s => (
           <div key={s.label} className="card-tight flex items-center gap-3">
             <div className={`w-9 h-9 rounded-lg ${s.color} flex items-center justify-center`}>
@@ -163,11 +134,46 @@ function ClassMarksEntry({ classId, classLabel, onBack, isAdmin }) {
       <div className="alert-info flex gap-2">
         <AlertCircle size={15} className="text-blue-500 flex-shrink-0 mt-0.5" />
         <span className="text-sm">
-          Student totals are automatically calculated from all approved subject marks (CAT + Exam).
-          Marks update when subject teachers submit and class teacher approves.
-          Use the <strong>Subject Reviews</strong> tab to approve pending subject marks.
+          Totals are automatically calculated from all approved subject marks (CAT + Exam).
+          Use <strong>Subject Reviews</strong> tab to approve pending subject marks.
         </span>
       </div>
+
+      {/* SMS controls — admin only */}
+      {isAdmin && (
+        <div className="card p-4 flex flex-wrap items-center gap-4">
+          <div>
+            <div className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">SMS Content</div>
+            <div className="flex gap-2">
+              {[
+                { key: 'cat',   label: 'CAT Results',      desc: 'Send CAT marks and rank' },
+                { key: 'exam',  label: 'Exam Results',     desc: 'Send Exam marks and rank' },
+                { key: 'total', label: 'Combined Results', desc: 'Send total (CAT+Exam) and final rank' },
+              ].map(opt => (
+                <button key={opt.key}
+                  onClick={() => setSmsMode(opt.key)}
+                  title={opt.desc}
+                  className={clsx('px-3 py-1.5 text-xs font-semibold transition-colors rounded',
+                    smsMode === opt.key ? 'bg-navy text-white' : 'bg-white border border-slate-200 text-slate-600 hover:border-navy hover:text-navy')}>
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="flex gap-2 ml-auto">
+            <button onClick={() => doSend(false)} disabled={smsMutation.isPending || selectedIds.size === 0}
+              className="btn-navy-staff flex items-center gap-2">
+              <Send size={15} />
+              {smsMutation.isPending ? 'Sending…' : `Send SMS ${selectedIds.size > 0 ? `(${selectedIds.size})` : ''}`}
+            </button>
+            <button onClick={() => doSend(true)} disabled={smsMutation.isPending || selectedIds.size === 0}
+              title="Force resend even if already sent"
+              className="btn-secondary flex items-center gap-2 text-amber-600 border-amber-300 hover:bg-amber-50">
+              <Send size={15} /> Force Resend
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Table */}
       <div className="card p-0 overflow-hidden">
@@ -186,14 +192,22 @@ function ClassMarksEntry({ classId, classLabel, onBack, isAdmin }) {
               <th>Rank</th>
               <th>Student No.</th>
               <th>Full Name</th>
-              <th>Subjects Done</th>
+              <th>Subjects</th>
               <th>Total Marks</th>
               <th>Guardian</th>
               {isAdmin && <th>SMS</th>}
             </tr>
           </thead>
           <tbody>
-            {students.map(s => {
+            {students.length === 0 ? (
+              <tr>
+                <td colSpan={8} className="text-center py-14">
+                  <Users size={32} className="mx-auto text-slate-200 mb-3" />
+                  <div className="font-semibold text-slate-400">No students or no approved marks yet</div>
+                  <p className="text-xs text-slate-300 mt-1">Approve subject marks in the Subject Reviews tab first.</p>
+                </td>
+              </tr>
+            ) : students.map(s => {
               const isSelected = selectedIds.has(s.student_id)
               return (
                 <tr key={s.student_id} className={clsx('transition-colors', isSelected && 'bg-teal-50/60')}>
@@ -204,17 +218,7 @@ function ClassMarksEntry({ classId, classLabel, onBack, isAdmin }) {
                       </button>
                     )}
                   </td>
-                  <td>
-                    {s.position ? (
-                      <span className={clsx('inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold',
-                        s.position === 1 ? 'bg-yellow-400 text-yellow-900' :
-                        s.position === 2 ? 'bg-slate-300 text-slate-700' :
-                        s.position === 3 ? 'bg-amber-500 text-white' : 'bg-blue-100 text-blue-700')}>
-                        {s.position <= 3 && <Medal size={10} />}
-                        {s.position}{s.position === 1 ? 'st' : s.position === 2 ? 'nd' : s.position === 3 ? 'rd' : 'th'}
-                      </span>
-                    ) : <span className="text-slate-300">—</span>}
-                  </td>
+                  <td><PositionBadge pos={s.position} /></td>
                   <td className="font-mono text-xs text-slate-500">{s.student_number}</td>
                   <td>
                     <div className="flex items-center gap-2">
@@ -225,30 +229,24 @@ function ClassMarksEntry({ classId, classLabel, onBack, isAdmin }) {
                     </div>
                   </td>
                   <td>
-                    <span className={clsx('text-sm font-semibold',
-                      s.is_complete ? 'text-teal-600' : 'text-amber-500')}>
+                    <span className={clsx('text-sm font-semibold', s.is_complete ? 'text-teal-600' : 'text-amber-500')}>
                       {s.subjects_done}/{s.total_subjects}
                     </span>
-                    {!s.is_complete && (
-                      <span className="text-xs text-amber-500 ml-1">pending</span>
-                    )}
                   </td>
                   <td>
                     {s.grand_total > 0
                       ? <span className="font-bold text-navy text-base">{s.grand_total}</span>
-                      : <span className="text-slate-300">—</span>
-                    }
+                      : <span className="text-slate-300">—</span>}
                   </td>
                   <td>
                     {s.has_guardian
                       ? <span className="flex items-center gap-1 text-xs text-emerald-600"><CheckCircle2 size={11} />{s.guardian_phone}</span>
-                      : <span className="flex items-center gap-1 text-xs text-amber-500"><AlertCircle size={11} />No guardian</span>
-                    }
+                      : <span className="flex items-center gap-1 text-xs text-amber-500"><AlertCircle size={11} />No guardian</span>}
                   </td>
                   {isAdmin && (
                     <td>
                       <button
-                        onClick={() => { if (!s.has_guardian) { toast.error('No guardian contact.'); return } smsMutation.mutate({ studentIds: [s.student_id], force: false }) }}
+                        onClick={() => { if (!s.has_guardian) { toast.error('No guardian contact.'); return } smsMutation.mutate({ assessment_id: null, student_ids: [s.student_id], force: false, use_totals: true, class_id: classId, sms_mode: smsMode }) }}
                         disabled={smsMutation.isPending || !s.has_guardian}
                         className={clsx('btn-secondary btn-sm flex items-center gap-1', !s.has_guardian && 'opacity-40 cursor-not-allowed')}>
                         <MessageSquare size={12} /> SMS
@@ -258,25 +256,17 @@ function ClassMarksEntry({ classId, classLabel, onBack, isAdmin }) {
                 </tr>
               )
             })}
-            {students.length === 0 && (
-              <tr>
-                <td colSpan={8} className="text-center py-14">
-                  <Users size={32} className="mx-auto text-slate-200 mb-3" />
-                  <div className="font-semibold text-slate-400">No students enrolled in this class</div>
-                </td>
-              </tr>
-            )}
           </tbody>
         </table>
       </div>
-
       <div className="flex justify-end">
-        <button onClick={() => refetch()} className="btn-secondary flex items-center gap-2 text-xs">
+        <button onClick={() => refetch()} className="btn-secondary text-xs flex items-center gap-1.5">
           Refresh Totals
         </button>
       </div>
     </div>
   )
+}
 
 // ═══════════════════════════════════════════════════════════════
 // REJECT MODAL
@@ -325,12 +315,12 @@ function RejectModal({ subject, onClose }) {
 }
 
 // ═══════════════════════════════════════════════════════════════
-// SUBJECT REVIEW (class teacher reviews submitted subject marks)
+// SUBJECT REVIEWS TAB
 // ═══════════════════════════════════════════════════════════════
 function SubjectReviewTab({ classId, isDOS }) {
   const qc = useQueryClient()
-  const [rejecting,  setRejecting]  = useState(null)
-  const [expanded,   setExpanded]   = useState(null)
+  const [rejecting, setRejecting] = useState(null)
+  const [expanded,  setExpanded]  = useState(null)
 
   const { data, isLoading } = useQuery({
     queryKey: ['class-summary', classId],
@@ -340,44 +330,31 @@ function SubjectReviewTab({ classId, isDOS }) {
   const subjects = data?.data || []
 
   const approveMutation = useMutation({
-    mutationFn: (assignmentId) => approveMarks({ assignment_id: assignmentId }),
+    mutationFn: (id) => approveMarks({ assignment_id: id }),
     onSuccess: (res) => { toast.success(res.data.detail); qc.invalidateQueries({ queryKey: ['class-summary', classId] }) },
     onError:   (err) => toast.error(err?.response?.data?.detail || 'Approval failed.'),
   })
 
   const publishMutation = useMutation({
-    mutationFn: (assignmentId) => dosPublish({ assignment_id: assignmentId }),
+    mutationFn: (id) => dosPublish({ assignment_id: id }),
     onSuccess: (res) => { toast.success(res.data.detail); qc.invalidateQueries({ queryKey: ['class-summary', classId] }) },
     onError:   (err) => toast.error(err?.response?.data?.detail || 'Publish failed.'),
   })
 
-  if (!classId) return (
-    <div className="card text-center py-10 text-slate-400">
-      <ClipboardCheck size={32} className="mx-auto text-slate-200 mb-3" />
-      <div className="font-semibold">Select a class first</div>
-    </div>
-  )
-
-  if (isLoading) return <div className="animate-pulse space-y-3">{[1,2,3].map(i => <div key={i} className="h-24 bg-slate-100 rounded" />)}</div>
-
-  if (subjects.length === 0) return (
-    <div className="card text-center py-10 text-slate-400">
-      <BookMarked size={32} className="mx-auto text-slate-200 mb-3" />
-      <div className="font-semibold">No subject assignments for this class</div>
-    </div>
-  )
-
   const pending  = subjects.filter(s => s.records?.some(r => r.status === 'exam_submitted')).length
   const approved = subjects.filter(s => s.records?.length > 0 && s.records.every(r => ['approved','published'].includes(r.status))).length
 
+  if (!classId) return <div className="card text-center py-10 text-slate-400">Select a class first.</div>
+  if (isLoading) return <div className="animate-pulse space-y-3">{[1,2,3].map(i => <div key={i} className="h-20 bg-slate-100 rounded" />)}</div>
+  if (subjects.length === 0) return <div className="card text-center py-10 text-slate-400">No subject assignments for this class.</div>
+
   return (
     <div className="space-y-4">
-      {/* Stats */}
       <div className="grid grid-cols-3 gap-3">
         {[
-          { label: 'Total Subjects',   value: subjects.length, color: 'bg-navy' },
-          { label: 'Pending Review',   value: pending,         color: 'bg-amber-500' },
-          { label: 'Approved',         value: approved,        color: 'bg-teal-500' },
+          { label: 'Total Subjects',  value: subjects.length, color: 'bg-navy' },
+          { label: 'Pending Review',  value: pending,         color: 'bg-amber-500' },
+          { label: 'Approved',        value: approved,        color: 'bg-teal-500' },
         ].map(s => (
           <div key={s.label} className="card-tight flex items-center gap-3">
             <div className={`w-8 h-8 rounded-lg ${s.color} flex items-center justify-center`}><ClipboardCheck size={14} className="text-white" /></div>
@@ -391,10 +368,10 @@ function SubjectReviewTab({ classId, isDOS }) {
       )}
 
       {subjects.map(s => {
-        const records     = s.records || []
+        const records      = s.records || []
         const allSubmitted = s.all_exam_submitted
         const allApproved  = records.length > 0 && records.every(r => ['approved','published'].includes(r.status))
-        const isExpanded   = expanded === s.assignment_id
+        const isExp        = expanded === s.assignment_id
 
         return (
           <div key={s.assignment_id} className="card p-0 overflow-hidden">
@@ -407,33 +384,30 @@ function SubjectReviewTab({ classId, isDOS }) {
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                {/* Class teacher: Approve */}
                 {!isDOS && allSubmitted && !allApproved && (
                   <button onClick={() => approveMutation.mutate(s.assignment_id)} disabled={approveMutation.isPending}
                     className="btn-primary btn-sm flex items-center gap-1">
                     <ThumbsUp size={13} /> {approveMutation.isPending ? 'Approving…' : 'Approve All'}
                   </button>
                 )}
-                {/* Class teacher: Reject */}
                 {!isDOS && records.some(r => ['cat_submitted','exam_submitted'].includes(r.status)) && (
                   <button onClick={() => setRejecting(s)} className="btn-secondary btn-sm text-red-500 hover:bg-red-50 flex items-center gap-1">
                     <XCircle size={13} /> Reject
                   </button>
                 )}
-                {/* DOS: Publish */}
                 {isDOS && allApproved && !records.every(r => r.status === 'published') && (
                   <button onClick={() => publishMutation.mutate(s.assignment_id)} disabled={publishMutation.isPending}
                     className="btn-primary btn-sm flex items-center gap-1">
-                    <Send size={13} /> {publishMutation.isPending ? 'Publishing…' : 'Publish Results'}
+                    <Send size={13} /> {publishMutation.isPending ? 'Publishing…' : 'Publish'}
                   </button>
                 )}
-                <button onClick={() => setExpanded(isExpanded ? null : s.assignment_id)} className="btn-secondary btn-sm">
-                  {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                <button onClick={() => setExpanded(isExp ? null : s.assignment_id)} className="btn-secondary btn-sm">
+                  {isExp ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
                 </button>
               </div>
             </div>
 
-            {isExpanded && (
+            {isExp && (
               <table className="data-table">
                 <thead>
                   <tr>
@@ -443,19 +417,20 @@ function SubjectReviewTab({ classId, isDOS }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {records.length === 0 ? (
-                    <tr><td colSpan={7} className="text-center py-6 text-slate-400 text-sm">No marks entered yet.</td></tr>
-                  ) : records.map(r => (
-                    <tr key={r.record_id} className={clsx(r.status === 'rejected' && 'bg-red-50/40')}>
-                      <td><PositionBadge pos={r.position} /></td>
-                      <td className="font-mono text-xs text-slate-500">{r.student_number}</td>
-                      <td className="font-semibold text-navy">{r.student_name}</td>
-                      <td>{r.cat_mark !== null ? <span className="font-semibold">{r.cat_mark}</span> : '—'}</td>
-                      <td>{r.exam_mark !== null ? <span className="font-semibold">{r.exam_mark}</span> : '—'}</td>
-                      <td>{r.total_mark !== null ? <span className="font-bold text-navy">{r.total_mark}</span> : '—'}</td>
-                      <td><div><SubjectStatus status={r.status} />{r.rejection_reason && <div className="text-xs text-red-500 mt-0.5 italic">"{r.rejection_reason}"</div>}</div></td>
-                    </tr>
-                  ))}
+                  {records.length === 0
+                    ? <tr><td colSpan={7} className="text-center py-6 text-slate-400 text-sm">No marks entered yet.</td></tr>
+                    : records.map(r => (
+                      <tr key={r.record_id} className={clsx(r.status === 'rejected' && 'bg-red-50/40')}>
+                        <td><PositionBadge pos={r.position} /></td>
+                        <td className="font-mono text-xs text-slate-500">{r.student_number}</td>
+                        <td className="font-semibold text-navy">{r.student_name}</td>
+                        <td>{r.cat_mark !== null ? <span className="font-semibold">{r.cat_mark}</span> : '—'}</td>
+                        <td>{r.exam_mark !== null ? <span className="font-semibold">{r.exam_mark}</span> : '—'}</td>
+                        <td>{r.total_mark !== null ? <span className="font-bold text-navy">{r.total_mark}</span> : '—'}</td>
+                        <td><div><SubjectStatus status={r.status} />{r.rejection_reason && <div className="text-xs text-red-500 mt-0.5 italic">"{r.rejection_reason}"</div>}</div></td>
+                      </tr>
+                    ))
+                  }
                 </tbody>
               </table>
             )}
@@ -478,8 +453,8 @@ export default function MarksAndResults() {
 
   const [selectedProg,  setSelectedProg]  = useState(null)
   const [selectedLevel, setSelectedLevel] = useState(null)
-  const [selectedClass, setSelectedClass] = useState(null)  // { id, label }
-  const [activeTab,     setActiveTab]     = useState('marks')  // 'marks' | 'reviews'
+  const [selectedClass, setSelectedClass] = useState(null)
+  const [activeTab,     setActiveTab]     = useState('results')
 
   // For class teachers: get their assigned classes
   const { data: myClassData } = useQuery({
@@ -489,16 +464,17 @@ export default function MarksAndResults() {
   })
   const myClasses = (myClassData?.data?.results || myClassData?.data || []).filter(a => a.is_class_teacher)
 
-  // Pending subject reviews count
+  // Pending reviews count
   const { data: pendingData } = useQuery({
     queryKey: ['pending-reviews-count'],
     queryFn:  getPendingReviews,
   })
   const pendingCount = pendingData?.data?.length || 0
 
-  // For admin drill-down
+  // Admin drill-down data
   const { data: progsData, isLoading: loadingProgs } = useQuery({ queryKey: ['class-results-programmes'], queryFn: getProgrammes })
   const programmes = progsData?.data || []
+
   const { data: classesData, isLoading: loadingClasses } = useQuery({
     queryKey: ['classes-by-prog-level', selectedProg?.id, selectedLevel?.id],
     queryFn:  () => api.get('/academic/classes/', { params: { programme_id: selectedProg?.id, level_id: selectedLevel?.id } }),
@@ -506,26 +482,27 @@ export default function MarksAndResults() {
   })
   const classes = classesData?.data?.results || classesData?.data || []
 
-  // ── If a class is selected → show entry/review ──
+  // ── CLASS SELECTED: show tabs ──────────────────────────────
   if (selectedClass) {
     return (
       <div className="max-w-6xl space-y-5">
         <div className="page-header">
           <div>
             <h1 className="page-title">Marks & Results — {selectedClass.label}</h1>
+            <p className="page-subtitle">Class totals auto-calculated from approved subject marks</p>
           </div>
         </div>
 
         {/* Tabs */}
         <div className="flex border-b border-slate-200">
           {[
-            { key: 'marks',   label: 'Class Marks Entry',    icon: Award },
+            { key: 'results', label: 'Class Results',   icon: Award },
             { key: 'reviews', label: `Subject Reviews${pendingCount > 0 ? ` (${pendingCount})` : ''}`, icon: ClipboardCheck },
           ].map(({ key, label, icon: Icon }) => (
             <button key={key} onClick={() => setActiveTab(key)}
               className={clsx('flex items-center gap-2 px-5 py-3 text-sm font-semibold border-b-2 transition-colors',
                 activeTab === key ? 'border-teal-500 text-teal-600' : 'border-transparent text-slate-500 hover:text-navy')}>
-              <Icon size={15} />{label}
+              <Icon size={15} /> {label}
               {key === 'reviews' && pendingCount > 0 && (
                 <span className="bg-amber-500 text-white text-xs font-bold px-1.5 py-0.5 rounded-full">{pendingCount}</span>
               )}
@@ -533,36 +510,35 @@ export default function MarksAndResults() {
           ))}
         </div>
 
-        {activeTab === 'marks' && (
-          <ClassMarksEntry
-            classId={selectedClass.id}
-            classLabel={selectedClass.label}
-            isAdmin={isAdmin}
-            onBack={() => setSelectedClass(null)}
-          />
+        {activeTab === 'results' && (
+          <ClassResultsTab classId={selectedClass.id} classLabel={selectedClass.label} isAdmin={isAdmin} />
         )}
         {activeTab === 'reviews' && (
           <SubjectReviewTab classId={selectedClass.id} isDOS={isDOS} />
         )}
+
+        <button onClick={() => setSelectedClass(null)} className="btn-secondary flex items-center gap-1.5">
+          <ArrowLeft size={14} /> Back to class list
+        </button>
       </div>
     )
   }
 
-  // ── CLASS TEACHER: pick one of their classes ──
+  // ── CLASS TEACHER: pick one of their classes ───────────────
   if (!isAdmin) {
     return (
       <div className="space-y-6 max-w-5xl">
         <div className="page-header">
           <div>
             <h1 className="page-title">Marks & Results</h1>
-            <p className="page-subtitle">Enter class marks and review subject marks submitted by subject teachers</p>
+            <p className="page-subtitle">Class totals from subject marks · approve subjects · send SMS</p>
           </div>
         </div>
 
         {pendingCount > 0 && (
           <div className="alert-warn flex gap-2">
             <AlertCircle size={15} className="flex-shrink-0 mt-0.5" />
-            <span><strong>{pendingCount} subject assessment(s)</strong> awaiting your review.</span>
+            <span><strong>{pendingCount} subject(s)</strong> awaiting your review.</span>
           </div>
         )}
 
@@ -594,13 +570,13 @@ export default function MarksAndResults() {
     )
   }
 
-  // ── ADMIN: drill-down through programmes → levels → classes ──
+  // ── ADMIN: drill-down Programme → Level → Class ────────────
   return (
     <div className="space-y-6 max-w-5xl">
       <div className="page-header">
         <div>
           <h1 className="page-title">Marks & Results</h1>
-          <p className="page-subtitle">Enter marks, review subjects, approve and send SMS</p>
+          <p className="page-subtitle">Review class results, approve subjects, send SMS to parents</p>
         </div>
         {(selectedProg || selectedLevel) && (
           <button onClick={() => { setSelectedProg(null); setSelectedLevel(null) }} className="btn-secondary flex items-center gap-1.5">
