@@ -661,51 +661,152 @@ class SubjectMarkRecordViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=['post'], url_path='save-cat')
     def save_cat(self, request):
-        """Save CAT marks for multiple students. Only allowed in cat_draft or rejected status."""
+        """
+        Save CAT marks. Sets cat_attendance = 'present' when mark entered.
+        Validates mark does not exceed cat_max.
+        """
         from django.db import transaction
-        from django.utils import timezone as tz
 
         assignment_id = request.data.get('assignment_id')
-        records_data  = request.data.get('records', [])  # [{student_id, cat_mark, cat_max}]
+        records_data  = request.data.get('records', [])
+
+        if not assignment_id:
+            return Response({'detail': 'assignment_id is required.'}, status=400)
+
+        try:
+            assignment = SubjectAssignment.objects.get(pk=assignment_id)
+        except SubjectAssignment.DoesNotExist:
+            return Response({'detail': 'Assignment not found.'}, status=404)
+
+        if request.user.is_teacher and assignment.teacher.user != request.user:
+            return Response({'detail': 'Not your assignment.'}, status=403)
+
+        # ── Validate all marks before saving anything ──
+        errors = []
+        for rec in records_data:
+            cat_mark = rec.get('cat_mark')
+            cat_max  = rec.get('cat_max', assignment.cat_max)
+            if cat_mark is not None and cat_mark != '':
+                try:
+                    val = float(cat_mark)
+                    if val < 0:
+                        errors.append(f'Student {rec.get("student_id")}: mark cannot be negative.')
+                    elif val > float(cat_max):
+                        errors.append(f'Student {rec.get("student_id")}: mark {val} exceeds maximum {cat_max}.')
+                except (ValueError, TypeError):
+                    errors.append(f'Student {rec.get("student_id")}: invalid mark value.')
+
+        if errors:
+            return Response({'detail': ' | '.join(errors)}, status=400)
+
+        # ── Save marks ──
+        saved = skipped = 0
+        with transaction.atomic():
+            for rec in records_data:
+                student_id  = rec.get('student_id')
+                raw_mark    = rec.get('cat_mark')
+                cat_max     = int(rec.get('cat_max', assignment.cat_max))
+                attendance  = rec.get('cat_attendance', 'present')
+
+                # Determine attendance from mark value
+                if raw_mark is None or raw_mark == '':
+                    # No mark entered — keep as not_entered unless explicitly set absent
+                    cat_mark   = None
+                    attendance = rec.get('cat_attendance', 'not_entered')
+                else:
+                    cat_mark   = float(raw_mark)
+                    attendance = 'present'   # mark entered = student was present
+
+                obj, created = SubjectMarkRecord.objects.get_or_create(
+                    subject_assignment_id=assignment_id,
+                    student_id=student_id,
+                    defaults={
+                        'entered_by': request.user,
+                        'cat_max':    cat_max,
+                        'exam_max':   assignment.exam_max,
+                    },
+                )
+
+                # Only allow edit in draft/rejected
+                if obj.status not in ('cat_draft', 'rejected'):
+                    skipped += 1
+                    continue
+
+                obj.cat_mark       = cat_mark
+                obj.cat_max        = cat_max
+                obj.cat_attendance = attendance
+                obj.compute_total()
+                obj.save()
+                saved += 1
+
+        return Response({
+            'detail': f'CAT marks saved. {saved} saved, {skipped} skipped (locked).',
+            'saved':   saved,
+            'skipped': skipped,
+        })
+
+    @action(detail=False, methods=['post'], url_path='check-completion')
+    def check_completion(self, request):
+        """
+        Check if all students have CAT or Exam marks before submission.
+        Returns list of students without marks (not_entered).
+        GET params: assignment_id, mark_type ('cat' or 'exam')
+        """
+        assignment_id = request.data.get('assignment_id')
+        mark_type     = request.data.get('mark_type', 'cat')
 
         if not assignment_id:
             return Response({'detail': 'assignment_id is required.'}, status=400)
 
         assignment = SubjectAssignment.objects.get(pk=assignment_id)
 
-        # Permission check — only the assigned teacher can save CAT
-        if request.user.is_teacher:
-            if assignment.teacher.user != request.user:
-                return Response({'detail': 'Not your assignment.'}, status=403)
+        # Get all enrolled students
+        from .models import Enrolment
+        enrolments = Enrolment.objects.filter(
+            class_def=assignment.class_def, status='active'
+        ).select_related('student')
 
-        with transaction.atomic():
-            for rec in records_data:
-                student_id = rec.get('student_id')
-                cat_mark   = rec.get('cat_mark')
-                cat_max    = rec.get('cat_max', 40)
+        total_students = enrolments.count()
+        records = {
+            r.student_id: r
+            for r in SubjectMarkRecord.objects.filter(subject_assignment_id=assignment_id)
+        }
 
-                if cat_mark is not None and not (0 <= float(cat_mark) <= float(cat_max)):
-                    return Response(
-                        {'detail': f'CAT mark {cat_mark} exceeds maximum {cat_max}.'},
-                        status=400
-                    )
+        not_entered = []
+        absent_list = []
+        entered     = []
 
-                obj, created = SubjectMarkRecord.objects.get_or_create(
-                    subject_assignment_id=assignment_id,
-                    student_id=student_id,
-                    defaults={'entered_by': request.user, 'cat_max': cat_max},
-                )
+        for e in enrolments:
+            rec = records.get(e.student_id)
+            if rec is None:
+                not_entered.append({'student_id': e.student_id, 'full_name': e.student.full_name, 'student_number': e.student.student_number})
+                continue
 
-                # Only allow edit in draft/rejected status
-                if obj.status not in (SubjectMarkRecord.STATUS_CAT_DRAFT, SubjectMarkRecord.STATUS_REJECTED):
-                    continue  # Skip locked records
+            if mark_type == 'cat':
+                att  = rec.cat_attendance
+                mark = rec.cat_mark
+            else:
+                att  = rec.exam_attendance
+                mark = rec.exam_mark
 
-                obj.cat_mark = cat_mark
-                obj.cat_max  = cat_max
-                obj.compute_total()
-                obj.save()
+            if att == 'absent':
+                absent_list.append({'student_id': e.student_id, 'full_name': e.student.full_name, 'student_number': e.student.student_number})
+            elif mark is None or att == 'not_entered':
+                not_entered.append({'student_id': e.student_id, 'full_name': e.student.full_name, 'student_number': e.student.student_number})
+            else:
+                entered.append(e.student_id)
 
-        return Response({'detail': 'CAT marks saved.'})
+        can_submit = len(not_entered) == 0  # All must be entered or absent
+
+        return Response({
+            'total_students': total_students,
+            'entered':        len(entered),
+            'absent':         len(absent_list),
+            'not_entered':    len(not_entered),
+            'can_submit':     can_submit,
+            'not_entered_list': not_entered,
+            'absent_list':    absent_list,
+        })
 
     @action(detail=False, methods=['post'], url_path='submit-cat')
     def submit_cat(self, request):
@@ -745,7 +846,7 @@ class SubjectMarkRecordViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=['post'], url_path='save-exam')
     def save_exam(self, request):
-        """Save Exam marks. Only allowed after CAT is submitted."""
+        """Save Exam marks. Validates mark ≤ exam_max. Sets exam_attendance = present."""
         from django.db import transaction
 
         assignment_id = request.data.get('assignment_id')
@@ -754,21 +855,45 @@ class SubjectMarkRecordViewSet(viewsets.ModelViewSet):
         if not assignment_id:
             return Response({'detail': 'assignment_id is required.'}, status=400)
 
-        assignment = SubjectAssignment.objects.get(pk=assignment_id)
+        try:
+            assignment = SubjectAssignment.objects.get(pk=assignment_id)
+        except SubjectAssignment.DoesNotExist:
+            return Response({'detail': 'Assignment not found.'}, status=404)
+
         if request.user.is_teacher and assignment.teacher.user != request.user:
             return Response({'detail': 'Not your assignment.'}, status=403)
 
+        # ── Validate first ──
+        errors = []
+        for rec in records_data:
+            exam_mark = rec.get('exam_mark')
+            exam_max  = rec.get('exam_max', assignment.exam_max)
+            if exam_mark is not None and exam_mark != '':
+                try:
+                    val = float(exam_mark)
+                    if val < 0:
+                        errors.append(f'Student {rec.get("student_id")}: mark cannot be negative.')
+                    elif val > float(exam_max):
+                        errors.append(f'Student {rec.get("student_id")}: mark {val} exceeds maximum {exam_max}.')
+                except (ValueError, TypeError):
+                    errors.append(f'Student {rec.get("student_id")}: invalid mark value.')
+
+        if errors:
+            return Response({'detail': ' | '.join(errors)}, status=400)
+
+        saved = skipped = 0
         with transaction.atomic():
             for rec in records_data:
                 student_id = rec.get('student_id')
-                exam_mark  = rec.get('exam_mark')
-                exam_max   = rec.get('exam_max', 60)
+                raw_mark   = rec.get('exam_mark')
+                exam_max   = int(rec.get('exam_max', assignment.exam_max))
 
-                if exam_mark is not None and not (0 <= float(exam_mark) <= float(exam_max)):
-                    return Response(
-                        {'detail': f'Exam mark {exam_mark} exceeds maximum {exam_max}.'},
-                        status=400
-                    )
+                if raw_mark is None or raw_mark == '':
+                    exam_mark   = None
+                    attendance  = rec.get('exam_attendance', 'not_entered')
+                else:
+                    exam_mark   = float(raw_mark)
+                    attendance  = 'present'
 
                 try:
                     obj = SubjectMarkRecord.objects.get(
@@ -778,17 +903,23 @@ class SubjectMarkRecordViewSet(viewsets.ModelViewSet):
                 except SubjectMarkRecord.DoesNotExist:
                     continue
 
-                # Only allow exam entry after CAT submitted
-                if obj.status not in (SubjectMarkRecord.STATUS_CAT_SUBMITTED, SubjectMarkRecord.STATUS_EXAM_DRAFT):
+                if obj.status not in ('cat_submitted', 'exam_draft'):
+                    skipped += 1
                     continue
 
-                obj.exam_mark = exam_mark
-                obj.exam_max  = exam_max
-                obj.status    = SubjectMarkRecord.STATUS_EXAM_DRAFT
+                obj.exam_mark       = exam_mark
+                obj.exam_max        = exam_max
+                obj.exam_attendance = attendance
+                obj.status          = 'exam_draft'
                 obj.compute_total()
                 obj.save()
+                saved += 1
 
-        return Response({'detail': 'Exam marks saved.'})
+        return Response({
+            'detail': f'Exam marks saved. {saved} saved, {skipped} skipped (locked).',
+            'saved':   saved,
+            'skipped': skipped,
+        })
 
     @action(detail=False, methods=['post'], url_path='submit-exam')
     def submit_exam(self, request):
