@@ -241,14 +241,18 @@ function AssignSubjectModal({ onClose }) {
       cat_max:   parseInt(data.cat_max)  || 100,
       exam_max:  parseInt(data.exam_max) || 100,
     }),
-    onSuccess: () => {
+    onSuccess: (res) => {
       qc.invalidateQueries({ queryKey: ['subject-assignments'] })
-      toast.success('Subject assigned to teacher.')
+      if (res.status === 200) {
+        toast.success('Assignment already existed — CAT/Exam marks updated.')
+      } else {
+        toast.success('Subject assigned to teacher.')
+      }
       onClose()
     },
     onError: (err) => {
       const d = err?.response?.data
-      toast.error(d?.non_field_errors?.[0] || d?.detail || 'Assignment failed — may already be assigned.')
+      toast.error(d?.non_field_errors?.[0] || d?.detail || 'Assignment failed.')
     },
   })
 
@@ -366,14 +370,89 @@ function AssignSubjectModal({ onClose }) {
   )
 }
 
+// ── Edit Assignment Modal ───────────────────────────────────────
+function EditAssignmentModal({ assignment, onClose }) {
+  const qc = useQueryClient()
+  const { register, handleSubmit } = useForm({
+    defaultValues: {
+      cat_max:  assignment.cat_max  ?? 100,
+      exam_max: assignment.exam_max ?? 100,
+    },
+  })
+
+  const mutation = useMutation({
+    mutationFn: (data) => api.patch(`/academic/subject-assignments/${assignment.id}/`, {
+      cat_max:  parseInt(data.cat_max),
+      exam_max: parseInt(data.exam_max),
+    }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['subject-assignments'] })
+      toast.success('Assignment updated.')
+      onClose()
+    },
+    onError: () => toast.error('Update failed.'),
+  })
+
+  return (
+    <div className="modal-overlay">
+      <div className="modal-box max-w-sm">
+        <div className="modal-header">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-lg bg-blue-50 flex items-center justify-center">
+              <Edit2 size={16} className="text-blue-600" />
+            </div>
+            <div>
+              <div className="font-bold text-navy">Edit Assignment</div>
+              <div className="text-xs text-slate-400">
+                {assignment.subject_name} → {assignment.class_label}
+              </div>
+            </div>
+          </div>
+          <button onClick={onClose} className="text-slate-400 hover:text-slate-600"><X size={20} /></button>
+        </div>
+        <form onSubmit={handleSubmit(d => mutation.mutate(d))}>
+          <div className="modal-body space-y-4">
+            <div className="alert-info flex gap-2">
+              <CheckCircle2 size={14} className="text-blue-500 flex-shrink-0 mt-0.5" />
+              <span className="text-sm">
+                Teacher: <strong>{assignment.teacher_name}</strong><br />
+                Update the maximum marks for CAT and Final Exam.
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="field-label">CAT Max Marks</label>
+                <input type="number" min={1} max={1000} className="input"
+                  {...register('cat_max', { required: true, min: 1 })} />
+              </div>
+              <div>
+                <label className="field-label">Exam Max Marks</label>
+                <input type="number" min={1} max={1000} className="input"
+                  {...register('exam_max', { required: true, min: 1 })} />
+              </div>
+            </div>
+          </div>
+          <div className="modal-footer">
+            <button type="submit" disabled={mutation.isPending} className="btn-primary">
+              {mutation.isPending ? 'Saving…' : 'Save Changes'}
+            </button>
+            <button type="button" onClick={onClose} className="btn-secondary">Cancel</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  )
+}
+
 // ── Main Page ───────────────────────────────────────────────────
 export default function Subjects() {
   const [tab,         setTab]        = useState('subjects')
-  const [showNew,     setShowNew]    = useState(false)
-  const [editing,     setEditing]    = useState(null)
-  const [showAssign,  setShowAssign] = useState(false)
-  const [search,      setSearch]     = useState('')
-  const [filterProg,  setFilterProg] = useState('')
+  const [showNew,          setShowNew]           = useState(false)
+  const [editing,          setEditing]           = useState(null)
+  const [showAssign,       setShowAssign]        = useState(false)
+  const [editingAssignment,setEditingAssignment] = useState(null)
+  const [search,           setSearch]            = useState('')
+  const [filterProg,       setFilterProg]        = useState('')
   const qc = useQueryClient()
 
   const { data: progsData }     = useQuery({ queryKey: ['programmes'], queryFn: getProgrammes })
@@ -590,6 +669,8 @@ export default function Subjects() {
                   <th>Programme</th>
                   <th>Class</th>
                   <th>Teacher</th>
+                  <th>CAT Max</th>
+                  <th>Exam Max</th>
                   <th>Assigned</th>
                   <th></th>
                 </tr>
@@ -616,15 +697,30 @@ export default function Subjects() {
                         <span className="font-medium text-slate-700">{a.teacher_name}</span>
                       </div>
                     </td>
+                    <td>
+                      <span className="font-semibold text-navy">{a.cat_max ?? 100}</span>
+                      <span className="text-slate-400 text-xs"> marks</span>
+                    </td>
+                    <td>
+                      <span className="font-semibold text-navy">{a.exam_max ?? 100}</span>
+                      <span className="text-slate-400 text-xs"> marks</span>
+                    </td>
                     <td className="text-slate-400 text-xs">
                       {a.assigned_at ? new Date(a.assigned_at).toLocaleDateString() : '—'}
                     </td>
                     <td>
-                      <button
-                        onClick={() => window.confirm('Remove this subject assignment?') && removeAssignment.mutate(a.id)}
-                        className="btn-secondary btn-sm text-red-500 hover:bg-red-50 flex items-center gap-1">
-                        <Trash2 size={12} /> Remove
-                      </button>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          onClick={() => setEditingAssignment(a)}
+                          className="btn-secondary btn-sm flex items-center gap-1">
+                          <Edit2 size={12} /> Edit
+                        </button>
+                        <button
+                          onClick={() => window.confirm('Remove this subject assignment?') && removeAssignment.mutate(a.id)}
+                          className="btn-secondary btn-sm text-red-500 hover:bg-red-50 flex items-center gap-1">
+                          <Trash2 size={12} /> Remove
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -651,6 +747,7 @@ export default function Subjects() {
       {showNew    && <SubjectModal onClose={() => setShowNew(false)} />}
       {editing    && <SubjectModal item={{ ...editing, programmes: editing.programmes || [] }} onClose={() => setEditing(null)} />}
       {showAssign && <AssignSubjectModal onClose={() => setShowAssign(false)} />}
+      {editingAssignment && <EditAssignmentModal assignment={editingAssignment} onClose={() => setEditingAssignment(null)} />}
     </div>
   )
 }

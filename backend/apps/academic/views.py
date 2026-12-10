@@ -570,6 +570,29 @@ class SubjectAssignmentViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         serializer.save(assigned_by=self.request.user)
 
+    def create(self, request, *args, **kwargs):
+        """If assignment already exists, update cat_max/exam_max instead of erroring."""
+        subject_id = request.data.get('subject')
+        class_id   = request.data.get('class_def')
+        teacher_id = request.data.get('teacher')
+        cat_max    = int(request.data.get('cat_max',  100))
+        exam_max   = int(request.data.get('exam_max', 100))
+
+        existing = SubjectAssignment.objects.filter(
+            subject_id=subject_id,
+            class_def_id=class_id,
+            teacher_id=teacher_id,
+        ).first()
+
+        if existing:
+            existing.cat_max  = cat_max
+            existing.exam_max = exam_max
+            existing.save(update_fields=['cat_max', 'exam_max'])
+            serializer = self.get_serializer(existing)
+            return Response(serializer.data, status=status.HTTP_200_OK)
+
+        return super().create(request, *args, **kwargs)
+
 
 # ── Subject Mark Record ───────────────────────────────────────
 class SubjectMarkRecordViewSet(viewsets.ModelViewSet):
