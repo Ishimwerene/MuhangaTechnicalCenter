@@ -68,9 +68,18 @@ class SubjectMarkRecordSerializer(serializers.ModelSerializer):
     student_number   = serializers.CharField(source='student.student_number',    read_only=True)
     subject_name     = serializers.CharField(source='subject_assignment.subject.name', read_only=True)
     class_label      = serializers.CharField(source='subject_assignment.class_def.label', read_only=True)
-    entered_by_name  = serializers.CharField(source='entered_by.full_name',      read_only=True)
-    approved_by_name = serializers.CharField(source='approved_by.full_name',     read_only=True)
-    rejected_by_name = serializers.CharField(source='rejected_by.full_name',     read_only=True)
+    entered_by_name  = serializers.SerializerMethodField()
+    approved_by_name = serializers.SerializerMethodField()
+    rejected_by_name = serializers.SerializerMethodField()
+
+    def get_entered_by_name(self, obj):
+        return obj.entered_by.full_name if obj.entered_by_id else None
+
+    def get_approved_by_name(self, obj):
+        return obj.approved_by.full_name if obj.approved_by_id else None
+
+    def get_rejected_by_name(self, obj):
+        return obj.rejected_by.full_name if obj.rejected_by_id else None
 
     class Meta:
         model  = SubjectMarkRecord
