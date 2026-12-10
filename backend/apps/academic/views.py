@@ -414,19 +414,42 @@ class EnrolmentViewSet(viewsets.ModelViewSet):
     serializer_class   = EnrolmentSerializer
     permission_classes = [IsAdminOrDOS]
 
+    def get_permissions(self):
+        if self.action in ('list', 'retrieve'):
+            return [IsTeacherOrAbove()]
+        return [IsAdminOrDOS()]
+
     def get_queryset(self):
         qs = Enrolment.objects.select_related(
             'student', 'class_def__academic_year', 'class_def__programme', 'class_def__level'
         ).all()
+        user       = self.request.user
         class_id   = self.request.query_params.get('class_id')
         year_id    = self.request.query_params.get('year_id')
         student_id = self.request.query_params.get('student')
+        status     = self.request.query_params.get('status')
+
+        # Teachers can only see enrolments for classes they are assigned to
+        # (either as class teacher or subject teacher)
+        if user.is_teacher:
+            from .models import TeacherClass, SubjectAssignment
+            class_teacher_ids = TeacherClass.objects.filter(
+                teacher__user=user
+            ).values_list('class_def_id', flat=True)
+            subject_class_ids = SubjectAssignment.objects.filter(
+                teacher__user=user
+            ).values_list('class_def_id', flat=True)
+            allowed_class_ids = set(list(class_teacher_ids) + list(subject_class_ids))
+            qs = qs.filter(class_def_id__in=allowed_class_ids)
+
         if class_id:
             qs = qs.filter(class_def_id=class_id)
         if year_id:
             qs = qs.filter(class_def__academic_year_id=year_id)
         if student_id:
             qs = qs.filter(student_id=student_id)
+        if status:
+            qs = qs.filter(status=status)
         return qs
 
     def perform_create(self, serializer):
