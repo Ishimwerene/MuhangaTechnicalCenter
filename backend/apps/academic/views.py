@@ -957,6 +957,8 @@ class ClassResultsViewSet(viewsets.ViewSet):
                 'subject_code':  a.subject.code,
                 'max_marks':     a.subject.max_marks,
                 'mark_mode':     a.subject.mark_mode,
+                'cat_max':       a.cat_max,
+                'exam_max':      a.exam_max,
                 'class_id':      a.class_def.id,
                 'class_label':   str(a.class_def),
                 'year_label':    a.class_def.academic_year.label,

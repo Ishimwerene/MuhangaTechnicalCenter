@@ -250,11 +250,16 @@ class Subject(models.Model):
 class SubjectAssignment(models.Model):
     """
     Assigns a teacher to teach a specific subject in a specific class.
-    A teacher may teach Web Development in SOD L4 A without being the class teacher.
+    Also stores the CAT and Exam maximum marks for this assignment.
     """
     subject     = models.ForeignKey(Subject,         on_delete=models.CASCADE,  related_name='assignments')
     class_def   = models.ForeignKey(ClassDefinition, on_delete=models.CASCADE,  related_name='subject_assignments')
     teacher     = models.ForeignKey(TeacherProfile,  on_delete=models.CASCADE,  related_name='subject_assignments')
+    # Configurable CAT and Exam max marks (default: subject.max_marks for each)
+    cat_max     = models.PositiveSmallIntegerField(default=100,
+                    help_text='Maximum marks for CAT/Test (e.g. 40 or 100)')
+    exam_max    = models.PositiveSmallIntegerField(default=100,
+                    help_text='Maximum marks for Final Exam (e.g. 60 or 100)')
     assigned_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     assigned_at = models.DateTimeField(auto_now_add=True)
 

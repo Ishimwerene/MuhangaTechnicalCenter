@@ -69,26 +69,29 @@ function SubjectMarksView({ assignment, onBack }) {
   })
 
   // Fetch students enrolled in this class
-  const { data: enrolData } = useQuery({
-    queryKey: ['enrolments', assignment.class_id],
-    queryFn:  () => getEnrolments(assignment.class_id),
+  const { data: enrolData, isLoading: loadingEnrol } = useQuery({
+    queryKey: ['enrolments-class', assignment.class_id],
+    queryFn:  () => api.get('/academic/enrolments/', {
+      params: { class_id: assignment.class_id, status: 'active' }
+    }),
   })
 
-  const records  = recordsData?.data?.results || recordsData?.data || []
-  const enrolments = enrolData?.data?.results || enrolData?.data || []
+  const records    = recordsData?.data?.results || recordsData?.data || []
+  const enrolments = enrolData?.data?.results   || enrolData?.data   || []
 
-  // Build student list from enrolments
+  // Build student list from enrolments — use correct serializer field names
   const students = enrolments.map(e => ({
-    student_id:     e.student,
-    student_number: e.student_no,
-    full_name:      e.student_name,
+    student_id:     e.student,        // integer FK
+    student_number: e.student_no,     // from EnrolmentSerializer
+    full_name:      e.student_name,   // from EnrolmentSerializer
   }))
 
   // Get record status per student
   const recordMap = Object.fromEntries(records.map(r => [r.student, r]))
 
-  const catMax  = assignment.max_marks ? Math.round(assignment.max_marks * 0.4) : 40
-  const examMax = assignment.max_marks ? Math.round(assignment.max_marks * 0.6) : 60
+  // Use cat_max and exam_max from assignment (set by admin, default 100 each)
+  const catMax  = assignment.cat_max  || assignment.max_marks || 100
+  const examMax = assignment.exam_max || assignment.max_marks || 100
 
   // Determine lock status
   const anyRecord = records[0]
@@ -143,7 +146,7 @@ function SubjectMarksView({ assignment, onBack }) {
     onError: (err) => toast.error(err?.response?.data?.detail || 'Submission failed.'),
   })
 
-  if (isLoading) return <div className="p-8 animate-pulse space-y-3">{[1,2,3].map(i => <div key={i} className="h-12 bg-slate-100 rounded" />)}</div>
+  if (isLoading || loadingEnrol) return <div className="p-8 animate-pulse space-y-3">{[1,2,3].map(i => <div key={i} className="h-12 bg-slate-100 rounded" />)}</div>
 
   return (
     <div className="space-y-5">

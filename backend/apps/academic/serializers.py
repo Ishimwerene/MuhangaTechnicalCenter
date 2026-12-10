@@ -57,6 +57,7 @@ class SubjectAssignmentSerializer(serializers.ModelSerializer):
             'id', 'subject', 'subject_name', 'subject_code',
             'class_def', 'class_label',
             'teacher', 'teacher_name',
+            'cat_max', 'exam_max',
             'assigned_at',
         ]
         read_only_fields = ['assigned_at']

@@ -238,6 +238,8 @@ function AssignSubjectModal({ onClose }) {
       subject:   parseInt(data.subject),
       class_def: parseInt(data.class_def),
       teacher:   parseInt(data.teacher),
+      cat_max:   parseInt(data.cat_max)  || 100,
+      exam_max:  parseInt(data.exam_max) || 100,
     }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['subject-assignments'] })
@@ -323,6 +325,32 @@ function AssignSubjectModal({ onClose }) {
                 <option value="">— Select teacher —</option>
                 {teachers.map(t => <option key={t.id} value={t.id}>{t.full_name}</option>)}
               </select>
+            </div>
+
+            {/* CAT and Exam max marks */}
+            <div className="border-t border-slate-100 pt-4">
+              <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">
+                Mark Allocation
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="field-label">CAT / Test Max Marks *</label>
+                  <input type="number" min={1} max={1000} className="input"
+                    defaultValue={100}
+                    {...register('cat_max', { required: true, min: 1 })} />
+                  <p className="text-xs text-slate-400 mt-1">e.g. 40 or 100</p>
+                </div>
+                <div>
+                  <label className="field-label">Final Exam Max Marks *</label>
+                  <input type="number" min={1} max={1000} className="input"
+                    defaultValue={100}
+                    {...register('exam_max', { required: true, min: 1 })} />
+                  <p className="text-xs text-slate-400 mt-1">e.g. 60 or 100</p>
+                </div>
+              </div>
+              <p className="text-xs text-slate-400 mt-2">
+                If the subject total is 100 marks, you can set CAT to 100 and Exam to 100 — teacher enters each separately.
+              </p>
             </div>
           </div>
 
