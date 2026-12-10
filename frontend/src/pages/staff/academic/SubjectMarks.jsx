@@ -171,7 +171,13 @@ function SubjectMarksView({ assignment, onBack }) {
   // ── Fetch existing saved marks directly by assignment_id ──
   const { data: recordsData, isLoading: loadingRecords, refetch } = useQuery({
     queryKey: ['smr', assignment.assignment_id],
-    queryFn:  () => api.get(`/academic/subject-marks/?assignment=${assignment.assignment_id}`),
+    queryFn:  async () => {
+      // Try direct assignment filter
+      const res = await api.get('/academic/subject-marks/', {
+        params: { assignment: assignment.assignment_id }
+      })
+      return res
+    },
   })
 
   // ── Load saved marks into state when data arrives ──
@@ -234,7 +240,9 @@ function SubjectMarksView({ assignment, onBack }) {
       await refetch()
       setSaveModal({ saved: res.data.saved, skipped: res.data.skipped, type: 'CAT' })
     } catch (err) {
-      toast.error(err?.response?.data?.detail || 'Save failed.')
+      const d = err?.response?.data
+      const msg = d?.detail || (typeof d === 'object' ? JSON.stringify(d) : 'Save failed.')
+      toast.error(msg)
     }
   }
 

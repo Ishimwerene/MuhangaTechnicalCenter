@@ -721,9 +721,12 @@ class SubjectMarkRecordViewSet(viewsets.ModelViewSet):
                     subject_assignment_id=assignment_id,
                     student_id=student_id,
                     defaults={
-                        'entered_by': request.user,
-                        'cat_max':    cat_max,
-                        'exam_max':   assignment.exam_max,
+                        'entered_by':    request.user,
+                        'cat_max':       cat_max,
+                        'exam_max':      assignment.exam_max,
+                        'cat_attendance': 'not_entered',
+                        'exam_attendance': 'not_entered',
+                        'status':        'cat_draft',
                     },
                 )
 
