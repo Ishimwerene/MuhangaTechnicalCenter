@@ -1,25 +1,35 @@
 import { useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
-import toast from 'react-hot-toast'
-import { LogIn, Eye, EyeOff, Lock, User, ShieldCheck, GraduationCap, Users, ArrowLeft } from 'lucide-react'
+import { LogIn, Eye, EyeOff, Lock, User, ShieldCheck, GraduationCap, Users, ArrowLeft, AlertCircle } from 'lucide-react'
 import useAuthStore from '@/store/authStore'
 import logo from '@/assets/mtc-logo.png'
 
 export default function StaffLogin() {
-  const { login }  = useAuthStore()
-  const navigate   = useNavigate()
-  const [loading,  setLoading]  = useState(false)
-  const [showPass, setShowPass] = useState(false)
+  const { login }    = useAuthStore()
+  const navigate     = useNavigate()
+  const [loading,    setLoading]    = useState(false)
+  const [showPass,   setShowPass]   = useState(false)
+  const [errorMsg,   setErrorMsg]   = useState('')
   const { register, handleSubmit, formState: { errors } } = useForm()
 
   const onSubmit = async ({ username, password }) => {
     setLoading(true)
+    setErrorMsg('')
     try {
       await login(username, password)
       navigate('/staff')
     } catch (err) {
-      toast.error(err?.response?.data?.detail || 'Invalid credentials. Please try again.')
+      const status = err?.response?.status
+      if (status === 401) {
+        setErrorMsg('Incorrect username or password. Please try again.')
+      } else if (status === 400) {
+        setErrorMsg('Please enter both username and password.')
+      } else if (!err?.response) {
+        setErrorMsg('Cannot connect to server. Please check your internet connection.')
+      } else {
+        setErrorMsg('Login failed. Please try again.')
+      }
     } finally {
       setLoading(false)
     }
@@ -106,6 +116,14 @@ export default function StaffLogin() {
 
           {/* Form */}
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
+
+            {/* Error message */}
+            {errorMsg && (
+              <div className="flex items-start gap-3 bg-red-50 border border-red-200 rounded-lg px-4 py-3">
+                <AlertCircle size={16} className="text-red-500 flex-shrink-0 mt-0.5" />
+                <p className="text-sm text-red-700 font-medium">{errorMsg}</p>
+              </div>
+            )}
 
             <div>
               <label className="block text-xs font-semibold text-charcoal-muted uppercase tracking-wide mb-1.5">

@@ -1,3 +1,12 @@
 ip = ssh root@187.77.177.120
-
 password = MuhangA@12345##
+
+
+
+
+==========
+SUPER USER
+==========
+
+superuser_name: MTCADMIN
+superuser_password: MTCADMIN@123
