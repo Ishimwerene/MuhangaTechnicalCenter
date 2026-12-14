@@ -63,19 +63,139 @@ function SubjectStatus({ status }) {
   return <span className={`badge ${cfg.cls}`}>{cfg.label}</span>
 }
 
+// ── Per-student subject breakdown row (shown when expanded) ───
+function SubjectBreakdownRow({ breakdown, colSpan }) {
+  if (!breakdown?.length) return null
+  return (
+    <tr className="bg-slate-50">
+      <td colSpan={colSpan} className="px-6 py-3">
+        <div className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">Subject Breakdown</div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm border-collapse">
+            <thead>
+              <tr className="border-b border-slate-200">
+                <th className="text-left pb-1.5 pr-4 text-xs font-semibold text-slate-600 w-8">#</th>
+                <th className="text-left pb-1.5 pr-4 text-xs font-semibold text-slate-600">Subject</th>
+                <th className="text-left pb-1.5 pr-4 text-xs font-semibold text-slate-500">Code</th>
+                <th className="text-right pb-1.5 pr-4 text-xs font-semibold text-slate-500">CAT</th>
+                <th className="text-right pb-1.5 pr-4 text-xs font-semibold text-slate-500">Exam</th>
+                <th className="text-right pb-1.5 pr-4 text-xs font-semibold text-slate-500">Raw Total</th>
+                <th className="text-right pb-1.5 text-xs font-semibold text-teal-600">Score /100</th>
+              </tr>
+            </thead>
+            <tbody>
+              {breakdown.map((b, i) => (
+                <tr key={i} className={clsx(
+                  'border-b border-slate-100 last:border-0 hover:bg-white/60',
+                  !b.has_record && 'opacity-60 bg-red-50/30',
+                )}>
+                  <td className="py-1.5 pr-4 text-xs text-slate-400 font-semibold">{i + 1}</td>
+                  <td className="py-1.5 pr-4 font-semibold text-navy">
+                    {b.subject_name}
+                    {!b.has_record && (
+                      <span className="ml-2 text-xs text-red-500 font-normal italic">no marks</span>
+                    )}
+                  </td>
+                  <td className="py-1.5 pr-4">
+                    {b.subject_code
+                      ? <span className="font-mono text-xs bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded">{b.subject_code}</span>
+                      : <span className="text-slate-300">—</span>}
+                  </td>
+                  <td className="py-1.5 pr-4 text-right">
+                    {!b.has_record ? (
+                      <span className="text-slate-400 text-xs">—</span>
+                    ) : b.cat_attendance === 'absent' ? (
+                      <span className="text-xs text-red-500 font-semibold">ABSENT</span>
+                    ) : b.cat_mark != null ? (
+                      <span className="font-semibold">{b.cat_mark}<span className="text-slate-400 font-normal text-xs">/{b.cat_max}</span></span>
+                    ) : (
+                      <span className="text-slate-300">—</span>
+                    )}
+                  </td>
+                  <td className="py-1.5 pr-4 text-right">
+                    {!b.has_record ? (
+                      <span className="text-slate-400 text-xs">—</span>
+                    ) : b.exam_attendance === 'absent' ? (
+                      <span className="text-xs text-red-500 font-semibold">ABSENT</span>
+                    ) : b.exam_mark != null ? (
+                      <span className="font-semibold">{b.exam_mark}<span className="text-slate-400 font-normal text-xs">/{b.exam_max}</span></span>
+                    ) : (
+                      <span className="text-slate-300">—</span>
+                    )}
+                  </td>
+                  <td className="py-1.5 pr-4 text-right text-slate-600 font-semibold">
+                    {!b.has_record ? (
+                      <span className="text-slate-400 text-xs">—</span>
+                    ) : b.total_mark != null ? (
+                      <span>{b.total_mark}<span className="text-slate-400 font-normal text-xs">/{b.cat_max + b.exam_max}</span></span>
+                    ) : (
+                      <span className="text-slate-300">—</span>
+                    )}
+                  </td>
+                  <td className="py-1.5 text-right">
+                    {b.has_record ? (
+                      <span className="font-bold text-teal-700 text-base">{b.total_on_100}</span>
+                    ) : (
+                      <span className="font-bold text-red-400 text-base">0</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+              {/* Total row */}
+              <tr className="border-t-2 border-slate-200 bg-slate-50/80">
+                <td colSpan={6} className="py-1.5 pr-4 text-right text-xs font-semibold text-slate-500 uppercase tracking-wide">
+                  Total Points 
+                </td>
+                <td className="py-1.5 text-right">
+                  <span className="font-bold text-navy text-base">
+                    {breakdown
+                      .reduce((sum, b) => sum + (b.total_on_100 || 0), 0)
+                      .toFixed(2)}
+                  </span>
+                  <span className="text-slate-400 text-xs font-normal">
+                    /{breakdown.length * 100}
+                  </span>
+                </td>
+              </tr>
+              {/* Overall grade row */}
+              {(() => {
+                const sum    = breakdown.reduce((s, b) => s + (b.total_on_100 || 0), 0)
+                const maxPts = breakdown.length * 100
+                const pct    = maxPts > 0 ? Math.round(sum / maxPts * 100 * 100) / 100 : null
+                if (pct == null) return null
+                return (
+                  <tr className="bg-teal-50/60 border-t border-teal-100">
+                    <td colSpan={6} className="py-2 pr-4 text-right text-xs font-bold text-teal-700 uppercase tracking-wide">
+                      Overall Grade 
+                    </td>
+                    <td className="py-2 text-right">
+                      <span className="font-black text-teal-700 text-lg">{pct}</span>
+                      <span className="text-teal-500 text-sm font-semibold ml-0.5">/100</span>
+                    </td>
+                  </tr>
+                )
+              })()}
+            </tbody>
+          </table>
+        </div>
+      </td>
+    </tr>
+  )
+}
+
 // ═══════════════════════════════════════════════════════════════
 // CLASS RESULTS TAB — auto-calculated totals + SMS options
 // ═══════════════════════════════════════════════════════════════
 function ClassResultsTab({ classId, classLabel, isAdmin }) {
   const [selectedIds, setSelectedIds] = useState(new Set())
-  const [smsMode,     setSmsMode]     = useState('total') // 'cat' | 'exam' | 'total'
+  const [expandedIds, setExpandedIds] = useState(new Set())
+  const [smsMode,     setSmsMode]     = useState('total')
 
   const { data, isLoading, refetch } = useQuery({
     queryKey: ['class-totals', classId],
     queryFn:  () => getClassTotals(classId),
   })
 
-  // Check if all subjects approved — admin can only send SMS after all approved
   const { data: summaryData } = useQuery({
     queryKey: ['class-summary-check', classId],
     queryFn:  () => api.get('/academic/subject-marks/class-summary/', { params: { class_id: classId } }),
@@ -83,14 +203,14 @@ function ClassResultsTab({ classId, classLabel, isAdmin }) {
   })
   const summarySubjects     = summaryData?.data || []
   const allSubjectsApproved = summarySubjects.length > 0 && summarySubjects.every(s =>
-    s.records?.length > 0 && s.records.every(r => ['approved','published'].includes(r.status))
+    s.records?.length > 0 && s.records.every(r => ['approved', 'published'].includes(r.status))
   )
   const canSendSMS = isAdmin && allSubjectsApproved
 
-  const result      = data?.data
-  const students    = result?.students || []
+  const result        = data?.data
+  const students      = result?.students || []
   const totalStudents = students.length
-  const complete    = students.filter(s => s.is_complete).length
+  const complete      = students.filter(s => s.is_complete).length
 
   const smsMutation = useMutation({
     mutationFn: (payload) => sendSMS(payload),
@@ -106,19 +226,22 @@ function ClassResultsTab({ classId, classLabel, isAdmin }) {
   const doSend = (force = false) => {
     if (selectedIds.size === 0) { toast.error('Select at least one student.'); return }
     smsMutation.mutate({
-      assessment_id: null,
-      student_ids:   [...selectedIds],
-      force,
-      use_totals:    true,
-      class_id:      classId,
-      sms_mode:      smsMode,   // 'cat' | 'exam' | 'total'
+      assessment_id: null, student_ids: [...selectedIds],
+      force, use_totals: true, class_id: classId, sms_mode: smsMode,
     })
   }
 
   const toggleSelect    = (id) => setSelectedIds(p => { const s = new Set(p); s.has(id) ? s.delete(id) : s.add(id); return s })
   const toggleSelectAll = ()   => setSelectedIds(selectedIds.size === students.length ? new Set() : new Set(students.map(s => s.student_id)))
+  const toggleExpand    = (id) => setExpandedIds(p => { const s = new Set(p); s.has(id) ? s.delete(id) : s.add(id); return s })
 
-  if (isLoading) return <div className="p-8 animate-pulse space-y-3">{[1,2,3,4].map(i => <div key={i} className="h-12 bg-slate-100 rounded" />)}</div>
+  if (isLoading) return (
+    <div className="p-8 animate-pulse space-y-3">
+      {[1, 2, 3, 4].map(i => <div key={i} className="h-12 bg-slate-100 rounded" />)}
+    </div>
+  )
+
+  const colSpan = isAdmin ? 9 : 8
 
   return (
     <div className="space-y-4">
@@ -126,10 +249,10 @@ function ClassResultsTab({ classId, classLabel, isAdmin }) {
       {/* Stats */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         {[
-          { label: 'Total Students',         value: totalStudents,             color: 'bg-navy' },
-          { label: 'All Subjects Complete',   value: complete,                 color: 'bg-teal-500' },
-          { label: 'Incomplete',              value: totalStudents - complete, color: 'bg-amber-500' },
-          { label: 'Selected',                value: selectedIds.size,         color: 'bg-indigo-500' },
+          { label: 'Total Students',       value: totalStudents,             color: 'bg-navy' },
+          { label: 'All Subjects Complete', value: complete,                 color: 'bg-teal-500' },
+          { label: 'Incomplete',            value: totalStudents - complete, color: 'bg-amber-500' },
+          { label: 'Selected',              value: selectedIds.size,         color: 'bg-indigo-500' },
         ].map(s => (
           <div key={s.label} className="card-tight flex items-center gap-3">
             <div className={`w-9 h-9 rounded-lg ${s.color} flex items-center justify-center`}>
@@ -147,34 +270,34 @@ function ClassResultsTab({ classId, classLabel, isAdmin }) {
       <div className="alert-info flex gap-2">
         <AlertCircle size={15} className="text-blue-500 flex-shrink-0 mt-0.5" />
         <span className="text-sm">
-          Totals are automatically calculated from all approved subject marks (CAT + Exam).
-          Use <strong>Subject Reviews</strong> tab to approve pending subject marks.
+          All students use the <strong>same denominator</strong>: <strong>number of subjects × 100</strong>.
+          Students with no marks for a subject get <strong>0</strong> for that subject — keeping the ranking fair.
+          Grade /100 = Total Points ÷ Max × 100. Click a row to see the full subject breakdown.
         </span>
       </div>
 
-      {/* SMS controls — admin only, only after all subjects approved */}
+      {/* SMS controls — admin only */}
       {isAdmin && (
         <div className="card p-4 space-y-3">
-          {!canSendSMS && (
+          {!canSendSMS ? (
             <div className="alert-warn flex gap-2">
               <AlertCircle size={14} className="flex-shrink-0 mt-0.5" />
               <span className="text-sm">
-                SMS cannot be sent yet. All subjects must be approved by the class teacher first.
+                SMS cannot be sent yet. All subjects must be approved first.
                 Go to <strong>Subject Reviews</strong> tab to check status.
               </span>
             </div>
-          )}
-          {canSendSMS && (
+          ) : (
             <>
               <div>
                 <div className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">SMS Content</div>
                 <div className="flex gap-2">
                   {[
-                    { key: 'cat',   label: 'CAT Results',      desc: 'Send CAT marks and rank' },
-                    { key: 'exam',  label: 'Exam Results',     desc: 'Send Exam marks and rank' },
-                    { key: 'total', label: 'Combined Results', desc: 'Send total and final rank' },
+                    { key: 'cat',   label: 'CAT Results' },
+                    { key: 'exam',  label: 'Exam Results' },
+                    { key: 'total', label: 'Combined Results' },
                   ].map(opt => (
-                    <button key={opt.key} onClick={() => setSmsMode(opt.key)} title={opt.desc}
+                    <button key={opt.key} onClick={() => setSmsMode(opt.key)}
                       className={clsx('px-3 py-1.5 text-xs font-semibold transition-colors rounded',
                         smsMode === opt.key ? 'bg-navy text-white' : 'bg-white border border-slate-200 text-slate-600 hover:border-navy hover:text-navy')}>
                       {opt.label}
@@ -197,12 +320,12 @@ function ClassResultsTab({ classId, classLabel, isAdmin }) {
         </div>
       )}
 
-      {/* Table */}
+      {/* Results table */}
       <div className="card p-0 overflow-hidden">
         <table className="data-table">
           <thead>
             <tr>
-              <th className="w-10">
+              <th className="w-8">
                 {isAdmin && (
                   <button onClick={toggleSelectAll} className="text-slate-400 hover:text-teal-500">
                     {selectedIds.size === students.length && students.length > 0
@@ -211,11 +334,15 @@ function ClassResultsTab({ classId, classLabel, isAdmin }) {
                   </button>
                 )}
               </th>
+              <th className="w-8"></th>
               <th>Rank</th>
               <th>Student No.</th>
               <th>Full Name</th>
               <th>Subjects</th>
-              <th>Total Marks</th>
+              <th>
+                Total Points
+                <span className="block text-xs font-normal text-slate-400">points · grade /100</span>
+              </th>
               <th>Guardian</th>
               {isAdmin && <th>SMS</th>}
             </tr>
@@ -223,7 +350,7 @@ function ClassResultsTab({ classId, classLabel, isAdmin }) {
           <tbody>
             {students.length === 0 ? (
               <tr>
-                <td colSpan={8} className="text-center py-14">
+                <td colSpan={colSpan} className="text-center py-14">
                   <Users size={32} className="mx-auto text-slate-200 mb-3" />
                   <div className="font-semibold text-slate-400">No students or no approved marks yet</div>
                   <p className="text-xs text-slate-300 mt-1">Approve subject marks in the Subject Reviews tab first.</p>
@@ -231,51 +358,97 @@ function ClassResultsTab({ classId, classLabel, isAdmin }) {
               </tr>
             ) : students.map(s => {
               const isSelected = selectedIds.has(s.student_id)
+              const isExpanded = expandedIds.has(s.student_id)
               return (
-                <tr key={s.student_id} className={clsx('transition-colors', isSelected && 'bg-teal-50/60')}>
-                  <td>
-                    {isAdmin && (
-                      <button onClick={() => toggleSelect(s.student_id)} className="text-slate-400 hover:text-teal-500">
-                        {isSelected ? <CheckSquare size={16} className="text-teal-500" /> : <Square size={16} />}
-                      </button>
-                    )}
-                  </td>
-                  <td><PositionBadge pos={s.position} /></td>
-                  <td className="font-mono text-xs text-slate-500">{s.student_number}</td>
-                  <td>
-                    <div className="flex items-center gap-2">
-                      <div className="w-7 h-7 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-700 text-xs font-bold flex-shrink-0">
-                        {s.full_name?.[0]?.toUpperCase()}
-                      </div>
-                      <span className="font-semibold text-navy">{s.full_name}</span>
-                    </div>
-                  </td>
-                  <td>
-                    <span className={clsx('text-sm font-semibold', s.is_complete ? 'text-teal-600' : 'text-amber-500')}>
-                      {s.subjects_done}/{s.total_subjects}
-                    </span>
-                  </td>
-                  <td>
-                    {s.grand_total > 0
-                      ? <span className="font-bold text-navy text-base">{s.grand_total}</span>
-                      : <span className="text-slate-300">—</span>}
-                  </td>
-                  <td>
-                    {s.has_guardian
-                      ? <span className="flex items-center gap-1 text-xs text-emerald-600"><CheckCircle2 size={11} />{s.guardian_phone}</span>
-                      : <span className="flex items-center gap-1 text-xs text-amber-500"><AlertCircle size={11} />No guardian</span>}
-                  </td>
-                  {isAdmin && (
+                <>
+                  <tr key={s.student_id}
+                    className={clsx('transition-colors cursor-pointer hover:bg-slate-50/80', isSelected && 'bg-teal-50/60')}>
                     <td>
-                      <button
-                        onClick={() => { if (!s.has_guardian) { toast.error('No guardian contact.'); return } smsMutation.mutate({ assessment_id: null, student_ids: [s.student_id], force: false, use_totals: true, class_id: classId, sms_mode: smsMode }) }}
-                        disabled={smsMutation.isPending || !s.has_guardian}
-                        className={clsx('btn-secondary btn-sm flex items-center gap-1', !s.has_guardian && 'opacity-40 cursor-not-allowed')}>
-                        <MessageSquare size={12} /> SMS
+                      {isAdmin && (
+                        <button onClick={e => { e.stopPropagation(); toggleSelect(s.student_id) }}
+                          className="text-slate-400 hover:text-teal-500">
+                          {isSelected ? <CheckSquare size={16} className="text-teal-500" /> : <Square size={16} />}
+                        </button>
+                      )}
+                    </td>
+                    {/* Expand toggle */}
+                    <td>
+                      <button onClick={() => toggleExpand(s.student_id)}
+                        className="text-slate-400 hover:text-teal-500 transition-colors">
+                        {isExpanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
                       </button>
                     </td>
+                    <td><PositionBadge pos={s.position} /></td>
+                    <td className="font-mono text-xs text-slate-500">{s.student_number}</td>
+                    <td onClick={() => toggleExpand(s.student_id)}>
+                      <div className="flex items-center gap-2">
+                        <div className="w-7 h-7 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-700 text-xs font-bold flex-shrink-0">
+                          {s.full_name?.[0]?.toUpperCase()}
+                        </div>
+                        <span className="font-semibold text-navy">{s.full_name}</span>
+                      </div>
+                    </td>
+                    <td onClick={() => toggleExpand(s.student_id)}>
+                      <div className="flex flex-col gap-0.5">
+                        <span className={clsx('text-sm font-semibold', s.is_complete ? 'text-teal-600' : 'text-amber-500')}>
+                          {s.subjects_done}/{s.total_subjects}
+                        </span>
+                        {s.subject_breakdown?.length > 0 && (
+                          <div className="flex flex-col gap-0.5">
+                            {s.subject_breakdown.map((b, i) => (
+                              <span key={i} className="text-xs text-slate-500 leading-tight">
+                                {b.subject_code
+                                  ? <span className="font-mono text-slate-400 mr-1">{b.subject_code}</span>
+                                  : null}
+                                {b.subject_name}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </td>
+                    <td>
+                      {s.grand_total > 0 ? (
+                        <div className="flex flex-col">
+                          <span className="font-bold text-navy text-base">{s.grand_total}</span>
+                          <span className="text-xs text-slate-400">/{s.class_max ?? s.total_subjects * 100}</span>
+                          {s.percentage != null && (
+                            <span className="font-bold text-teal-700 text-sm mt-0.5">
+                              {s.percentage}<span className="text-xs font-normal text-teal-500">/100</span>
+                            </span>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="text-slate-300">—</span>
+                      )}
+                    </td>
+                    <td>
+                      {s.has_guardian
+                        ? <span className="flex items-center gap-1 text-xs text-emerald-600"><CheckCircle2 size={11} />{s.guardian_phone}</span>
+                        : <span className="flex items-center gap-1 text-xs text-amber-500"><AlertCircle size={11} />No guardian</span>}
+                    </td>
+                    {isAdmin && (
+                      <td>
+                        <button
+                          onClick={() => {
+                            if (!s.has_guardian) { toast.error('No guardian contact.'); return }
+                            smsMutation.mutate({ assessment_id: null, student_ids: [s.student_id], force: false, use_totals: true, class_id: classId, sms_mode: smsMode })
+                          }}
+                          disabled={smsMutation.isPending || !s.has_guardian}
+                          className={clsx('btn-secondary btn-sm flex items-center gap-1', !s.has_guardian && 'opacity-40 cursor-not-allowed')}>
+                          <MessageSquare size={12} /> SMS
+                        </button>
+                      </td>
+                    )}
+                  </tr>
+                  {isExpanded && (
+                    <SubjectBreakdownRow
+                      key={`breakdown-${s.student_id}`}
+                      breakdown={s.subject_breakdown}
+                      colSpan={colSpan}
+                    />
                   )}
-                </tr>
+                </>
               )
             })}
           </tbody>
@@ -454,7 +627,11 @@ function SubjectReviewTab({ classId, isDOS }) {
                 <div className="w-9 h-9 rounded-lg bg-indigo-100 flex items-center justify-center"><BookMarked size={15} className="text-indigo-600" /></div>
                 <div>
                   <div className="font-bold text-navy">{s.subject_name}</div>
-                  <div className="text-xs text-slate-400">Teacher: {s.teacher_name} · CAT/{s.cat_max} + Exam/{s.exam_max}</div>
+                  <div className="text-xs text-slate-400">
+                    Teacher: {s.teacher_name}
+                    {s.subject_code && <span className="font-mono ml-2">{s.subject_code}</span>}
+                    · CAT &amp; Exam each /{s.cat_max} → /100
+                  </div>
                 </div>
               </div>
               <div className="flex items-center gap-2">
@@ -487,12 +664,14 @@ function SubjectReviewTab({ classId, isDOS }) {
                   <tr>
                     <th>Rank</th><th>Student No.</th><th>Full Name</th>
                     <th>CAT (/{s.cat_max})</th><th>Exam (/{s.exam_max})</th>
-                    <th>Total</th><th>Status</th>
+                    <th>Raw Total /{s.cat_max + s.exam_max}</th>
+                    <th className="text-teal-700">Score /100</th>
+                    <th>Status</th>
                   </tr>
                 </thead>
                 <tbody>
                   {records.length === 0
-                    ? <tr><td colSpan={7} className="text-center py-6 text-slate-400 text-sm">No marks entered yet.</td></tr>
+                    ? <tr><td colSpan={8} className="text-center py-6 text-slate-400 text-sm">No marks entered yet.</td></tr>
                     : records.map(r => (
                       <tr key={r.record_id} className={clsx(r.status === 'rejected' && 'bg-red-50/40')}>
                         <td><PositionBadge pos={r.position} /></td>
@@ -500,8 +679,20 @@ function SubjectReviewTab({ classId, isDOS }) {
                         <td className="font-semibold text-navy">{r.student_name}</td>
                         <td>{r.cat_mark !== null ? <span className="font-semibold">{r.cat_mark}</span> : '—'}</td>
                         <td>{r.exam_mark !== null ? <span className="font-semibold">{r.exam_mark}</span> : '—'}</td>
-                        <td>{r.total_mark !== null ? <span className="font-bold text-navy">{r.total_mark}</span> : '—'}</td>
-                        <td><div><SubjectStatus status={r.status} />{r.rejection_reason && <div className="text-xs text-red-500 mt-0.5 italic">"{r.rejection_reason}"</div>}</div></td>
+                        <td>{r.total_mark !== null ? <span className="font-semibold text-slate-600">{r.total_mark}</span> : '—'}</td>
+                        <td>
+                          {r.total_on_100 != null
+                            ? <span className="font-bold text-teal-700">{r.total_on_100}</span>
+                            : <span className="text-slate-300">—</span>}
+                        </td>
+                        <td>
+                          <div>
+                            <SubjectStatus status={r.status} />
+                            {r.rejection_reason && (
+                              <div className="text-xs text-red-500 mt-0.5 italic">"{r.rejection_reason}"</div>
+                            )}
+                          </div>
+                        </td>
                       </tr>
                     ))
                   }

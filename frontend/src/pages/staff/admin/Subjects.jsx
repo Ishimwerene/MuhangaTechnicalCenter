@@ -235,11 +235,12 @@ function AssignSubjectModal({ onClose }) {
 
   const mutation = useMutation({
     mutationFn: (data) => api.post('/academic/subject-assignments/', {
-      subject:   parseInt(data.subject),
-      class_def: parseInt(data.class_def),
-      teacher:   parseInt(data.teacher),
-      cat_max:   parseInt(data.cat_max)  || 100,
-      exam_max:  parseInt(data.exam_max) || 100,
+      subject:    parseInt(data.subject),
+      class_def:  parseInt(data.class_def),
+      teacher:    parseInt(data.teacher),
+      // CAT and Exam always use the same subject max
+      cat_max:    parseInt(data.subject_max) || 100,
+      exam_max:   parseInt(data.subject_max) || 100,
     }),
     onSuccess: (res) => {
       qc.invalidateQueries({ queryKey: ['subject-assignments'] })
@@ -331,30 +332,21 @@ function AssignSubjectModal({ onClose }) {
               </select>
             </div>
 
-            {/* CAT and Exam max marks */}
+            {/* Subject maximum marks — applies to both CAT and Exam */}
             <div className="border-t border-slate-100 pt-4">
               <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">
                 Mark Allocation
               </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="field-label">CAT / Test Max Marks *</label>
-                  <input type="number" min={1} max={1000} className="input"
-                    defaultValue={100}
-                    {...register('cat_max', { required: true, min: 1 })} />
-                  <p className="text-xs text-slate-400 mt-1">e.g. 40 or 100</p>
-                </div>
-                <div>
-                  <label className="field-label">Final Exam Max Marks *</label>
-                  <input type="number" min={1} max={1000} className="input"
-                    defaultValue={100}
-                    {...register('exam_max', { required: true, min: 1 })} />
-                  <p className="text-xs text-slate-400 mt-1">e.g. 60 or 100</p>
-                </div>
+              <div>
+                <label className="field-label">Subject Maximum Marks *</label>
+                <input type="number" min={1} max={1000} className="input"
+                  defaultValue={100}
+                  {...register('subject_max', { required: true, min: 1 })} />
+                <p className="text-xs text-slate-400 mt-1">
+                  Both CAT and Exam are marked out of this value (e.g. 100, 120, 80).
+                  The combined score is automatically normalised to /100 for ranking.
+                </p>
               </div>
-              <p className="text-xs text-slate-400 mt-2">
-                If the subject total is 100 marks, you can set CAT to 100 and Exam to 100 — teacher enters each separately.
-              </p>
             </div>
           </div>
 
@@ -375,15 +367,14 @@ function EditAssignmentModal({ assignment, onClose }) {
   const qc = useQueryClient()
   const { register, handleSubmit } = useForm({
     defaultValues: {
-      cat_max:  assignment.cat_max  ?? 100,
-      exam_max: assignment.exam_max ?? 100,
+      subject_max: assignment.cat_max ?? 100,
     },
   })
 
   const mutation = useMutation({
     mutationFn: (data) => api.patch(`/academic/subject-assignments/${assignment.id}/`, {
-      cat_max:  parseInt(data.cat_max),
-      exam_max: parseInt(data.exam_max),
+      cat_max:  parseInt(data.subject_max),
+      exam_max: parseInt(data.subject_max),
     }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['subject-assignments'] })
@@ -416,20 +407,16 @@ function EditAssignmentModal({ assignment, onClose }) {
               <CheckCircle2 size={14} className="text-blue-500 flex-shrink-0 mt-0.5" />
               <span className="text-sm">
                 Teacher: <strong>{assignment.teacher_name}</strong><br />
-                Update the maximum marks for CAT and Final Exam.
+                Both CAT and Exam use the same subject maximum.
               </span>
             </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="field-label">CAT Max Marks</label>
-                <input type="number" min={1} max={1000} className="input"
-                  {...register('cat_max', { required: true, min: 1 })} />
-              </div>
-              <div>
-                <label className="field-label">Exam Max Marks</label>
-                <input type="number" min={1} max={1000} className="input"
-                  {...register('exam_max', { required: true, min: 1 })} />
-              </div>
+            <div>
+              <label className="field-label">Subject Maximum Marks</label>
+              <input type="number" min={1} max={1000} className="input"
+                {...register('subject_max', { required: true, min: 1 })} />
+              <p className="text-xs text-slate-400 mt-1">
+                CAT and Exam are each marked out of this value. Combined score normalises to /100.
+              </p>
             </div>
           </div>
           <div className="modal-footer">
@@ -669,8 +656,7 @@ export default function Subjects() {
                   <th>Programme</th>
                   <th>Class</th>
                   <th>Teacher</th>
-                  <th>CAT Max</th>
-                  <th>Exam Max</th>
+                  <th>Subject Max</th>
                   <th>Assigned</th>
                   <th></th>
                 </tr>
@@ -699,11 +685,7 @@ export default function Subjects() {
                     </td>
                     <td>
                       <span className="font-semibold text-navy">{a.cat_max ?? 100}</span>
-                      <span className="text-slate-400 text-xs"> marks</span>
-                    </td>
-                    <td>
-                      <span className="font-semibold text-navy">{a.exam_max ?? 100}</span>
-                      <span className="text-slate-400 text-xs"> marks</span>
+                      <span className="text-slate-400 text-xs"> marks → /100</span>
                     </td>
                     <td className="text-slate-400 text-xs">
                       {a.assigned_at ? new Date(a.assigned_at).toLocaleDateString() : '—'}

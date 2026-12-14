@@ -384,15 +384,19 @@ class SubjectMarkRecord(models.Model):
     # CAT marks
     cat_mark        = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
     cat_max         = models.PositiveSmallIntegerField(default=40)
+    cat_attendance  = models.CharField(max_length=20, default='not_entered')  # 'present'|'absent'|'not_entered'
     cat_submitted_at= models.DateTimeField(null=True, blank=True)
 
     # Exam marks
     exam_mark       = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
     exam_max        = models.PositiveSmallIntegerField(default=60)
+    exam_attendance = models.CharField(max_length=20, default='not_entered')
     exam_submitted_at= models.DateTimeField(null=True, blank=True)
 
-    # Total (CAT + Exam) — computed on save
+    # Total (CAT + Exam) raw — computed on save
     total_mark      = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True)
+    # Total normalised to /100 — used for ranking and grand total
+    total_on_100    = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True)
     position        = models.PositiveSmallIntegerField(null=True, blank=True)
 
     # Workflow
@@ -422,10 +426,38 @@ class SubjectMarkRecord(models.Model):
         return f'{self.student} – {self.subject_assignment.subject.name}'
 
     def compute_total(self):
-        """Compute total = CAT + Exam."""
-        cat  = float(self.cat_mark  or 0)
-        exam = float(self.exam_mark or 0)
-        self.total_mark = cat + exam
+        """
+        Compute raw total and normalised score on /100.
+
+        Each component (CAT, Exam) is normalised to its own weight proportionally:
+          - Only CAT entered:  score = (cat / cat_max) × 100
+          - Only Exam entered: score = (exam / exam_max) × 100
+          - Both entered:      score = (cat + exam) / (cat_max + exam_max) × 100
+
+        This keeps the per-subject score always within 0–100 regardless of
+        which components have been completed.
+        """
+        cat  = float(self.cat_mark  or 0) if self.cat_mark  is not None else None
+        exam = float(self.exam_mark or 0) if self.exam_mark is not None else None
+
+        # Raw total — sum of whatever has been entered
+        self.total_mark = (cat or 0) + (exam or 0)
+
+        cat_max  = float(self.cat_max  or 100)
+        exam_max = float(self.exam_max or 100)
+
+        if cat is not None and exam is not None:
+            # Both entered — full combined score
+            combined_max = cat_max + exam_max
+            self.total_on_100 = round((cat + exam) / combined_max * 100, 2) if combined_max > 0 else None
+        elif cat is not None:
+            # CAT only
+            self.total_on_100 = round(cat / cat_max * 100, 2) if cat_max > 0 else None
+        elif exam is not None:
+            # Exam only (unusual but handle it)
+            self.total_on_100 = round(exam / exam_max * 100, 2) if exam_max > 0 else None
+        else:
+            self.total_on_100 = None
 
 
 

@@ -88,29 +88,13 @@ class SubjectMarkRecordSerializer(serializers.ModelSerializer):
             'subject_name', 'class_label',
             'cat_mark', 'cat_max', 'cat_attendance', 'cat_submitted_at',
             'exam_mark', 'exam_max', 'exam_attendance', 'exam_submitted_at',
-            'total_mark', 'position',
+            'total_mark', 'total_on_100', 'position',
             'status', 'rejection_reason',
             'entered_by_name', 'approved_by_name', 'rejected_by_name', 'approved_at',
             'created_at', 'updated_at',
         ]
-        read_only_fields = ['total_mark', 'position', 'cat_submitted_at',
+        read_only_fields = ['total_mark', 'total_on_100', 'position', 'cat_submitted_at',
                             'exam_submitted_at', 'approved_at', 'created_at', 'updated_at']
-
-
-    subject_name  = serializers.CharField(source='subject.name',              read_only=True)
-    subject_code  = serializers.CharField(source='subject.code',              read_only=True)
-    class_label   = serializers.CharField(source='class_def.label',           read_only=True)
-    teacher_name  = serializers.CharField(source='teacher.user.full_name',    read_only=True)
-
-    class Meta:
-        model  = SubjectAssignment
-        fields = [
-            'id', 'subject', 'subject_name', 'subject_code',
-            'class_def', 'class_label',
-            'teacher', 'teacher_name',
-            'assigned_at',
-        ]
-        read_only_fields = ['assigned_at']
 
 
 # ── Academic Year ─────────────────────────────────────────────
