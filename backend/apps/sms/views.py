@@ -35,6 +35,7 @@ class SMSTemplateViewSet(viewsets.ModelViewSet):
 
 class SMSLogViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class   = SMSLogSerializer
+    pagination_class   = None   # return all logs — frontend paginates
     permission_classes = [IsTeacherOrAbove]
     filterset_fields   = ['assessment', 'status', 'send_batch_ref']
 

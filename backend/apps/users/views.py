@@ -7,8 +7,9 @@ from .permissions import IsSystemAdmin, IsAdminUser
 
 
 class UserViewSet(viewsets.ModelViewSet):
-    queryset         = User.objects.all().order_by('full_name')
+    queryset           = User.objects.all().order_by('full_name')
     permission_classes = [IsAdminUser]
+    pagination_class   = None   # return all users — frontend paginates
 
     def get_serializer_class(self):
         if self.action == 'create':

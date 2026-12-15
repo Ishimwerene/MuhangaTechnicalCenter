@@ -7,38 +7,49 @@
  * Component:
  *   <Pagination page={page} pageCount={pageCount} onPage={setPage} total={items.length} pageSize={25} />
  */
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react'
 import clsx from 'clsx'
 
 // ── Hook ───────────────────────────────────────────────────────
 export function usePagination(items = [], pageSize = 25) {
-  const [page, setPage] = useState(1)
+  const [page, setPageRaw] = useState(1)
+  // Track previous length to reset only on actual count change (not reference change)
+  const prevLen = useRef(items.length)
 
-  // Reset to page 1 whenever the items array length changes (search/filter)
-  useEffect(() => { setPage(1) }, [items.length])
-
+  // Clamp page into valid range
   const pageCount = Math.max(1, Math.ceil(items.length / pageSize))
-  const safePage  = Math.min(page, pageCount)
+  const safePage  = Math.min(Math.max(1, page), pageCount)
+
+  // Reset to 1 only when the number of items actually changes (search/filter)
+  useEffect(() => {
+    if (items.length !== prevLen.current) {
+      prevLen.current = items.length
+      setPageRaw(1)
+    }
+  })
+
   const start     = (safePage - 1) * pageSize
   const paginated = items.slice(start, start + pageSize)
+
+  const setPage = (p) => setPageRaw(Math.min(Math.max(1, p), pageCount))
 
   return { page: safePage, setPage, pageCount, paginated }
 }
 
 // ── Component ──────────────────────────────────────────────────
 export default function Pagination({ page, pageCount, onPage, total, pageSize }) {
-  if (!total || pageCount <= 1) return null
+  if (pageCount <= 1) return null   // only 1 page — no nav needed
 
   const start = (page - 1) * pageSize + 1
   const end   = Math.min(page * pageSize, total)
 
-  // Build visible page numbers: always show 1, last, current ±1
+  // Always show: 1, pageCount, page-1, page, page+1 — deduplicated & sorted
   const pageNums = [...new Set(
     [1, pageCount, page - 1, page, page + 1].filter(p => p >= 1 && p <= pageCount)
   )].sort((a, b) => a - b)
 
-  // Insert '…' gaps
+  // Insert '…' gaps between non-consecutive numbers
   const withGaps = []
   pageNums.forEach((p, i) => {
     if (i > 0 && p > pageNums[i - 1] + 1) withGaps.push('gap')
@@ -46,7 +57,7 @@ export default function Pagination({ page, pageCount, onPage, total, pageSize })
   })
 
   return (
-    <div className="flex items-center justify-between flex-wrap gap-3 px-1 py-2.5 border-t border-slate-100">
+    <div className="flex items-center justify-between flex-wrap gap-3 px-2 py-2.5 border-t border-slate-100 bg-white">
       {/* Range info */}
       <span className="text-xs text-slate-400">
         Showing{' '}
@@ -57,9 +68,16 @@ export default function Pagination({ page, pageCount, onPage, total, pageSize })
 
       {/* Page buttons */}
       <div className="flex items-center gap-1">
-        <NavBtn onClick={() => onPage(1)}     disabled={page === 1}         title="First page"    ><ChevronsLeft  size={14} /></NavBtn>
-        <NavBtn onClick={() => onPage(page-1)} disabled={page === 1}         title="Previous page" ><ChevronLeft   size={14} /></NavBtn>
+        {/* First */}
+        <NavBtn onClick={() => onPage(1)} disabled={page === 1} title="First page">
+          <ChevronsLeft size={14} />
+        </NavBtn>
+        {/* Prev */}
+        <NavBtn onClick={() => onPage(page - 1)} disabled={page === 1} title="Previous page">
+          <ChevronLeft size={14} />
+        </NavBtn>
 
+        {/* Page numbers */}
         {withGaps.map((p, i) =>
           p === 'gap' ? (
             <span key={`g${i}`} className="px-1 text-slate-300 text-sm select-none">…</span>
@@ -79,8 +97,14 @@ export default function Pagination({ page, pageCount, onPage, total, pageSize })
           )
         )}
 
-        <NavBtn onClick={() => onPage(page+1)} disabled={page === pageCount} title="Next page"     ><ChevronRight  size={14} /></NavBtn>
-        <NavBtn onClick={() => onPage(pageCount)} disabled={page === pageCount} title="Last page"  ><ChevronsRight size={14} /></NavBtn>
+        {/* Next */}
+        <NavBtn onClick={() => onPage(page + 1)} disabled={page === pageCount} title="Next page">
+          <ChevronRight size={14} />
+        </NavBtn>
+        {/* Last */}
+        <NavBtn onClick={() => onPage(pageCount)} disabled={page === pageCount} title="Last page">
+          <ChevronsRight size={14} />
+        </NavBtn>
       </div>
     </div>
   )

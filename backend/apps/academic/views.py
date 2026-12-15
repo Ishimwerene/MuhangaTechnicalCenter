@@ -152,6 +152,7 @@ class LevelViewSet(viewsets.ReadOnlyModelViewSet):
 class ClassDefinitionViewSet(viewsets.ModelViewSet):
     serializer_class   = ClassDefinitionSerializer
     permission_classes = [IsAdminOrDOS]
+    pagination_class   = None   # return all classes — frontend paginates
 
     def get_permissions(self):
         # Teachers can list/retrieve but not create/update/delete
@@ -187,6 +188,7 @@ class TeacherProfileViewSet(viewsets.ModelViewSet):
     queryset           = TeacherProfile.objects.select_related('user').all()
     serializer_class   = TeacherProfileSerializer
     permission_classes = [IsAdminOrDOS]
+    pagination_class   = None   # return all teachers
 
     @action(detail=False, methods=['get'], url_path='next-employee-number')
     def next_employee_number(self, request):
@@ -260,6 +262,7 @@ class TeacherClassViewSet(viewsets.ModelViewSet):
     serializer_class   = TeacherClassSerializer
     permission_classes = [IsAdminOrDOS]
     filterset_fields   = ['class_def', 'teacher']
+    pagination_class   = None   # return all teacher-class assignments
 
     def get_permissions(self):
         # Teachers can list their own assignments (read-only)
@@ -293,6 +296,7 @@ class StudentViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAdminOrDOS]
     search_fields      = ['full_name', 'student_number']
     filterset_fields   = ['status']
+    pagination_class   = None   # return all students — frontend paginates
 
     @action(detail=False, methods=['get'], url_path='next-number')
     def next_number(self, request):
@@ -429,6 +433,7 @@ class StudentGuardianViewSet(viewsets.ModelViewSet):
 class EnrolmentViewSet(viewsets.ModelViewSet):
     serializer_class   = EnrolmentSerializer
     permission_classes = [IsAdminOrDOS]
+    pagination_class   = None   # all enrolments returned — frontend handles paging
 
     def get_permissions(self):
         if self.action in ('list', 'retrieve'):
