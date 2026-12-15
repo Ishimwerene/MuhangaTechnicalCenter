@@ -471,11 +471,7 @@ export default function Students() {
   })
   const allClasses = classesData?.data?.results || classesData?.data || []
 
-  // If a class is selected, show its students
-  if (selectedCls) {
-    return <ClassStudentsView cls={selectedCls} onBack={() => setSelectedCls(null)} />
-  }
-
+  // Filtered + paged — MUST be called before any early return (Rules of Hooks)
   const filtered = students.filter(s => {
     const matchSearch = !search ||
       s.full_name?.toLowerCase().includes(search.toLowerCase()) ||
@@ -483,7 +479,6 @@ export default function Students() {
     const matchStatus = !statusF || s.status === statusF
     return matchSearch && matchStatus
   })
-
   const { page: sPage, setPage: setSPage, pageCount: sPageCount, paginated: pagedStudents } = usePagination(filtered, 30)
 
   const counts = {
@@ -491,6 +486,11 @@ export default function Students() {
     graduated:   students.filter(s => s.status === 'graduated').length,
     transferred: students.filter(s => s.status === 'transferred').length,
     withdrawn:   students.filter(s => s.status === 'withdrawn').length,
+  }
+
+  // If a class is selected, show its students (after all hooks)
+  if (selectedCls) {
+    return <ClassStudentsView cls={selectedCls} onBack={() => setSelectedCls(null)} />
   }
 
   return (
