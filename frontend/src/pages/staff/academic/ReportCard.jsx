@@ -245,7 +245,7 @@ function ReportCardPrint({ data }) {
           </div>
           <div style={{ textAlign: 'right' }}>
             <div style={{ marginBottom: '20px' }}>Date: _______________</div>
-            <div style={{ fontWeight: 'bold' }}>RUKUNDO Wilson</div>
+            <div style={{ fontWeight: 'bold' }}>MUHANGA TECHNICAL CENTER</div>
             <div>School Manager</div>
             <div style={{ marginTop: '8px' }}>Signature: _______________</div>
           </div>
