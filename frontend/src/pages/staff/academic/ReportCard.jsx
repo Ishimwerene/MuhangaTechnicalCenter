@@ -1,15 +1,12 @@
 /**
  * ReportCard — Learner's Assessment Report
- * Matches the official MTC report card format.
- * Shows Formative (CAT), Integrated (N/A), Comprehensive (Exam) per term.
- * Printable as PDF via browser print.
+ * Official MTC format: Module code/title, 3 terms × (Formative, Integrated, Comprehensive, Avg)
+ * + Annual average, Annual %, Re-assess, Decision
+ * + POSITION row showing e.g. 13th/19
  */
-import { useState, useRef } from 'react'
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { useSearchParams } from 'react-router-dom'
-import {
-  Printer, Download, ArrowLeft, AlertCircle, Users, ChevronRight,
-} from 'lucide-react'
+import { Printer, ArrowLeft, AlertCircle, Users, ChevronRight } from 'lucide-react'
 import api from '@/api/client'
 import clsx from 'clsx'
 import logoUrl from '@/assets/mtc-shield-logo.png'
@@ -22,212 +19,300 @@ const getEnrolments= (cid)      => api.get('/academic/enrolments/', { params: { 
 // ── Helpers ────────────────────────────────────────────────────
 function fmt(val) {
   if (val == null) return 'N/A'
-  return typeof val === 'number' ? (Number.isInteger(val) ? val : val.toFixed(1)) : val
-}
-function fmtPct(val) {
-  if (val == null) return '—'
-  return `${val.toFixed(2)}%`
+  const n = typeof val === 'string' ? parseFloat(val) : val
+  return Number.isInteger(n) ? n : n.toFixed(1)
 }
 function decision(pct) {
   if (pct == null) return ''
   return pct >= 50 ? 'C' : 'NYC'
 }
+function ordinal(n) {
+  if (!n) return '—'
+  const s = ['th', 'st', 'nd', 'rd']
+  const v = n % 100
+  return n + (s[(v - 20) % 10] || s[v] || s[0])
+}
 
-// ── The printable report card ──────────────────────────────────
-function ReportCardPrint({ data }) {
-  const { student, class: cls, terms, subjects, term_totals, annual_percentage, annual_total_points, annual_class_max } = data
-
-  // Which terms have any marks?
-  const activeTerm = terms.filter(t =>
-    subjects.some(s => s.terms[t.number] != null)
+// ── Rotated column header ──────────────────────────────────────
+function RotTh({ children }) {
+  return (
+    <th className="border border-black text-center align-bottom"
+      style={{ width: '20px', padding: '2px' }}>
+      <div style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)', height: '55px', fontSize: '7px', lineHeight: '1.2' }}>
+        {children}
+      </div>
+    </th>
   )
+}
+
+// ── 4 term cells (Form, Integ, Comp, Avg) ─────────────────────
+function TermCells({ td }) {
+  const cls = 'border border-black text-center'
+  const st  = { padding: '2px 1px', fontSize: '8px' }
+  if (!td) return (
+    <>
+      <td className={cls} style={st}></td>
+      <td className={cls} style={{ ...st, color: '#aaa' }}></td>
+      <td className={cls} style={st}></td>
+      <td className={cls} style={st}></td>
+    </>
+  )
+  return (
+    <>
+      <td className={cls} style={st}>{td.formative != null ? fmt(td.formative) : ''}</td>
+      <td className={cls} style={{ ...st, color: '#888' }}>{td.integrated != null ? fmt(td.integrated) : 'N/A'}</td>
+      <td className={cls} style={st}>{td.comprehensive != null ? fmt(td.comprehensive) : ''}</td>
+      <td className={clsx(cls, 'font-semibold')} style={st}>{td.average != null ? fmt(td.average) : ''}</td>
+    </>
+  )
+}
+
+// ── Printable report card ──────────────────────────────────────
+function ReportCardPrint({ data }) {
+  const {
+    student, class: cls, terms, subjects,
+    term_totals, annual_percentage, annual_total_points, annual_class_max,
+    position, total_students,
+  } = data
+
+  const tdStyle = { padding: '2px 4px', fontSize: '8px' }
 
   return (
-    <div className="report-card-wrapper bg-white text-black font-sans text-xs" style={{ width: '210mm', minHeight: '297mm', padding: '8mm', boxSizing: 'border-box' }}>
+    <div id="report-print" style={{
+      width: '210mm', minHeight: '297mm', padding: '8mm',
+      boxSizing: 'border-box', backgroundColor: 'white', color: 'black', fontFamily: 'Arial, sans-serif',
+    }}>
 
-      {/* ── Header ── */}
-      <div className="flex items-start justify-between mb-2 border-b-2 border-black pb-2">
-        {/* Left: school address */}
-        <div style={{ fontSize: '9px', lineHeight: '1.5' }}>
-          <div className="font-bold">REPUBLIC OF RWANDA</div>
+      {/* ── HEADER ── */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '2px solid black', paddingBottom: '6px', marginBottom: '6px' }}>
+        {/* Left */}
+        <div style={{ fontSize: '9px', lineHeight: '1.6' }}>
+          <div style={{ fontWeight: 'bold' }}>REPUBLIC OF RWANDA</div>
           <div>MINISTRY OF EDUCATION</div>
           <div>DISTRICT: MUHANGA</div>
-          <div className="font-bold">MUHANGA TECHNICAL CENTER</div>
+          <div style={{ fontWeight: 'bold' }}>MUHANGA TECHNICAL CENTER</div>
           <div>Email: muhatech28@yahoo.com</div>
           <div>Tel: 078-499-0502</div>
         </div>
-
-        {/* Center: logo */}
-        <div className="flex flex-col items-center">
-          <img src={logoUrl} alt="MTC Logo" style={{ width: '70px', height: '70px', objectFit: 'contain' }} />
-          <div className="font-bold text-center mt-1" style={{ fontSize: '9px' }}>
-            MTC<br />MUHANGA<br />TECHNICAL<br />CENTER
+        {/* Center logo */}
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+          <img src={logoUrl} alt="MTC" style={{ width: '70px', height: '70px', objectFit: 'contain' }} />
+          <div style={{ fontWeight: 'bold', textAlign: 'center', fontSize: '8px', marginTop: '4px' }}>
+            MTC<br />MUHANGA<br />TECHNICAL CENTER
           </div>
         </div>
-
         {/* Right: student info */}
-        <div style={{ fontSize: '9px', lineHeight: '1.8' }}>
+        <div style={{ fontSize: '9px', lineHeight: '1.8', textAlign: 'right' }}>
           <div><strong>ACADEMIC YEAR:</strong> {cls.year_label}</div>
-          <div><strong>CLASS:</strong> {cls.level_code} {cls.programme_code}</div>
+          <div><strong>CLASS:</strong> Level {cls.level_code} {cls.programme_code}</div>
           <div><strong>LEARNER NAME:</strong> {student.full_name}</div>
           <div><strong>LEARNER CODE:</strong> {student.student_number}</div>
+          {student.gender && <div><strong>GENDER:</strong> {student.gender}</div>}
+          {/* Position summary in header */}
+          {position != null && (
+            <div style={{ marginTop: '4px', fontWeight: 'bold', color: '#1a5276' }}>
+              CLASS POSITION: {ordinal(position)} / {total_students}
+            </div>
+          )}
         </div>
       </div>
 
-      {/* ── Title ── */}
-      <div className="text-center font-bold border border-black py-1 mb-2" style={{ fontSize: '13px', letterSpacing: '1px' }}>
+      {/* ── TITLE ── */}
+      <div style={{ textAlign: 'center', fontWeight: 'bold', border: '1px solid black', padding: '4px', marginBottom: '6px', fontSize: '13px', letterSpacing: '1px' }}>
         LEARNER'S ASSESSMENT REPORT
       </div>
 
-      {/* ── Sector / Trade ── */}
-      <table className="w-full border-collapse mb-2" style={{ fontSize: '9px' }}>
+      {/* ── SECTOR / TRADE ── */}
+      <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: '6px', fontSize: '9px' }}>
         <tbody>
           <tr>
-            <td className="border border-black px-2 py-0.5 font-bold w-20">Sector</td>
-            <td className="border border-black px-2 py-0.5 w-40">ICT AND MULTIMEDIA</td>
-            <td className="border border-black px-2 py-0.5 font-bold w-28">Qualification Title</td>
-            <td className="border border-black px-2 py-0.5">TVET CERTIFICATE IN {cls.programme_name?.toUpperCase()}</td>
+            <td style={{ border: '1px solid black', padding: '2px 6px', fontWeight: 'bold', width: '80px' }}>Sector</td>
+            <td style={{ border: '1px solid black', padding: '2px 6px', width: '160px' }}>ICT AND MULTIMEDIA</td>
+            <td style={{ border: '1px solid black', padding: '2px 6px', fontWeight: 'bold', width: '110px' }}>Qualification Title</td>
+            <td style={{ border: '1px solid black', padding: '2px 6px' }}>TVET CERTIFICATE IN {cls.programme_name?.toUpperCase()}</td>
           </tr>
           <tr>
-            <td className="border border-black px-2 py-0.5 font-bold">Trade</td>
-            <td className="border border-black px-2 py-0.5">{cls.programme_name?.toUpperCase()}</td>
-            <td className="border border-black px-2 py-0.5 font-bold">RQF Level</td>
-            <td className="border border-black px-2 py-0.5">{cls.level_code}</td>
+            <td style={{ border: '1px solid black', padding: '2px 6px', fontWeight: 'bold' }}>Trade</td>
+            <td style={{ border: '1px solid black', padding: '2px 6px' }}>{cls.programme_name?.toUpperCase()}</td>
+            <td style={{ border: '1px solid black', padding: '2px 6px', fontWeight: 'bold' }}>RQF Level</td>
+            <td style={{ border: '1px solid black', padding: '2px 6px' }}>Level {cls.level_code}</td>
           </tr>
         </tbody>
       </table>
 
-      {/* ── Main marks table ── */}
-      <table className="w-full border-collapse" style={{ fontSize: '8px' }}>
+      {/* ── MARKS TABLE ── */}
+      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '8px' }}>
         <thead>
           <tr>
-            <th rowSpan={2} className="border border-black px-1 py-0.5 text-center w-14">Module<br />Code</th>
-            <th rowSpan={2} className="border border-black px-1 py-0.5 text-center">Module title</th>
-            <th rowSpan={2} className="border border-black px-1 py-0.5 text-center w-8">Max</th>
-            {/* Term headers */}
+            <th rowSpan={2} style={{ border: '1px solid black', padding: '2px', textAlign: 'center', width: '52px', fontSize: '8px' }}>Module<br />Code</th>
+            <th rowSpan={2} style={{ border: '1px solid black', padding: '2px', textAlign: 'center', fontSize: '8px' }}>Module title</th>
+            <th rowSpan={2} style={{ border: '1px solid black', padding: '2px', textAlign: 'center', width: '28px', fontSize: '8px' }}>Max</th>
             {terms.map(t => (
-              <th key={t.number} colSpan={4} className="border border-black px-1 py-0.5 text-center bg-gray-100">
+              <th key={t.number} colSpan={4}
+                style={{ border: '1px solid black', padding: '2px', textAlign: 'center', backgroundColor: '#f0f0f0', fontSize: '8px' }}>
                 {t.label.toUpperCase()}
               </th>
             ))}
-            {/* Annual */}
-            <th colSpan={4} className="border border-black px-1 py-0.5 text-center bg-gray-200">ANNUAL</th>
+            <th colSpan={4}
+              style={{ border: '1px solid black', padding: '2px', textAlign: 'center', backgroundColor: '#d0d0d0', fontSize: '8px' }}>
+              ANNUAL
+            </th>
           </tr>
           <tr>
             {terms.map(t => (
-              <>
-                <th key={`${t.number}-f`}  className="border border-black px-0.5 py-0.5 text-center w-7" style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)', height: '50px' }}>Formative<br />Assessment</th>
-                <th key={`${t.number}-i`}  className="border border-black px-0.5 py-0.5 text-center w-7" style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)', height: '50px' }}>Integrated<br />Assessment</th>
-                <th key={`${t.number}-c`}  className="border border-black px-0.5 py-0.5 text-center w-7" style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)', height: '50px' }}>Comprehensive<br />Assessment</th>
-                <th key={`${t.number}-av`} className="border border-black px-0.5 py-0.5 text-center w-7" style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)', height: '50px' }}>Average<br />Marks</th>
-              </>
+              <TermHeaders key={t.number} />
             ))}
-            <th className="border border-black px-0.5 py-0.5 text-center w-7" style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)', height: '50px' }}>Annual<br />Average</th>
-            <th className="border border-black px-0.5 py-0.5 text-center w-7" style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)', height: '50px' }}>Annual<br />%</th>
-            <th className="border border-black px-0.5 py-0.5 text-center w-7" style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)', height: '50px' }}>Re-<br />Assess</th>
-            <th className="border border-black px-0.5 py-0.5 text-center w-7" style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)', height: '50px' }}>Decision</th>
+            <RotTh>Annual<br />Average</RotTh>
+            <RotTh>Annual<br />%</RotTh>
+            <RotTh>Re-<br />Assess</RotTh>
+            <RotTh>Decision</RotTh>
           </tr>
         </thead>
         <tbody>
-          {subjects.map((s, idx) => {
-            const annualPct = s.annual_avg
-            return (
-              <tr key={s.assignment_id} className={idx % 2 === 0 ? 'bg-white' : 'bg-gray-50'}>
-                <td className="border border-black px-1 py-0.5 font-mono text-center">{s.subject_code || '—'}</td>
-                <td className="border border-black px-1 py-0.5 font-semibold">{s.subject_name}</td>
-                <td className="border border-black px-1 py-0.5 text-center">{s.subject_max}</td>
-                {terms.map(t => {
-                  const td = s.terms[t.number]
-                  return (
-                    <>
-                      <td key={`${t.number}-f`}  className="border border-black px-0.5 py-0.5 text-center">{td ? fmt(td.formative)     : ''}</td>
-                      <td key={`${t.number}-i`}  className="border border-black px-0.5 py-0.5 text-center text-gray-400">{td ? (td.integrated != null ? fmt(td.integrated) : 'N/A') : ''}</td>
-                      <td key={`${t.number}-c`}  className="border border-black px-0.5 py-0.5 text-center">{td ? fmt(td.comprehensive) : ''}</td>
-                      <td key={`${t.number}-av`} className="border border-black px-0.5 py-0.5 text-center font-semibold">{td ? fmt(td.average)        : ''}</td>
-                    </>
-                  )
-                })}
-                <td className="border border-black px-0.5 py-0.5 text-center font-semibold">{fmt(s.annual_avg)}</td>
-                <td className="border border-black px-0.5 py-0.5 text-center">{s.annual_avg != null ? s.annual_avg.toFixed(0) : '—'}</td>
-                <td className="border border-black px-0.5 py-0.5 text-center"></td>
-                <td className={clsx('border border-black px-0.5 py-0.5 text-center font-bold',
-                  decision(annualPct) === 'C' ? 'text-green-700' : decision(annualPct) === 'NYC' ? 'text-red-600' : '')}>
-                  {decision(annualPct)}
-                </td>
-              </tr>
-            )
-          })}
-
-          {/* Total weights row */}
-          <tr className="bg-gray-100 font-semibold">
-            <td colSpan={3} className="border border-black px-1 py-0.5 text-right text-xs">Total Weights of assessed modules:</td>
-            {terms.map(t => (
-              <>
-                <td key={`${t.number}-tw`} colSpan={4} className="border border-black px-1 py-0.5 text-center">
-                  {term_totals[t.number]?.total_points ?? '—'}
-                </td>
-              </>
-            ))}
-            <td colSpan={4} className="border border-black px-1 py-0.5 text-center">{annual_total_points}</td>
-          </tr>
-
-          {/* Percentage row */}
-          <tr className="bg-gray-100 font-semibold">
-            <td colSpan={3} className="border border-black px-1 py-0.5 text-right text-xs">PERCENTAGE:</td>
-            {terms.map(t => (
-              <td key={`${t.number}-pct`} colSpan={4} className="border border-black px-1 py-0.5 text-center">
-                {term_totals[t.number]?.percentage != null ? `${term_totals[t.number].percentage.toFixed(2)}%` : '—'}
+          {subjects.map((s, idx) => (
+            <tr key={s.assignment_id} style={{ backgroundColor: idx % 2 === 0 ? 'white' : '#fafafa' }}>
+              <td style={{ border: '1px solid black', padding: '2px 3px', textAlign: 'center', fontFamily: 'monospace', fontSize: '7px' }}>
+                {s.subject_code || '—'}
               </td>
-            ))}
-            <td colSpan={4} className="border border-black px-1 py-0.5 text-center font-bold">
-              {annual_percentage != null ? `${annual_percentage.toFixed(2)}%` : '—'}
-            </td>
-          </tr>
+              <td style={{ border: '1px solid black', padding: '2px 4px', fontWeight: '600', fontSize: '8px' }}>
+                {s.subject_name}
+              </td>
+              <td style={{ border: '1px solid black', padding: '2px', textAlign: 'center' }}>
+                {s.subject_max}
+              </td>
+              {terms.map(t => (
+                <TermCells key={t.number} td={s.terms[t.number]} />
+              ))}
+              {/* Annual */}
+              <td style={{ border: '1px solid black', padding: '2px 1px', textAlign: 'center', fontWeight: '600' }}>
+                {s.annual_avg != null ? fmt(s.annual_avg) : ''}
+              </td>
+              <td style={{ border: '1px solid black', padding: '2px 1px', textAlign: 'center' }}>
+                {s.annual_avg != null ? s.annual_avg.toFixed(0) : ''}
+              </td>
+              <td style={{ border: '1px solid black', padding: '2px 1px', textAlign: 'center' }}></td>
+              <td style={{
+                border: '1px solid black', padding: '2px 1px', textAlign: 'center', fontWeight: 'bold',
+                color: decision(s.annual_avg) === 'C' ? '#1a7a3c' : decision(s.annual_avg) === 'NYC' ? '#c0392b' : 'black',
+              }}>
+                {decision(s.annual_avg)}
+              </td>
+            </tr>
+          ))}
+
+          {/* TOTAL WEIGHTS */}
+          <SummaryRow label="Total Weights of assessed modules:" terms={terms}
+            getTermVal={t => term_totals[t.number]?.total_points ?? '—'}
+            annualVal={annual_total_points} bold />
+
+          {/* TOTAL */}
+          <SummaryRow label="TOTAL:" terms={terms}
+            getTermVal={t => term_totals[t.number]?.total_points != null
+              ? `${term_totals[t.number].total_points}/${term_totals[t.number].class_max}` : '—'}
+            annualVal={`${annual_total_points}/${annual_class_max}`} bold />
+
+          {/* PERCENTAGE */}
+          <SummaryRow label="PERCENTAGE:" terms={terms}
+            getTermVal={t => term_totals[t.number]?.percentage != null
+              ? `${term_totals[t.number].percentage.toFixed(2)}%` : '—'}
+            annualVal={annual_percentage != null ? `${annual_percentage.toFixed(2)}%` : '—'}
+            bold highlight />
+
+          {/* POSITION ← the key new row */}
+          <SummaryRow label="POSITION:" terms={terms}
+            getTermVal={t => term_totals[t.number]?.position != null
+              ? `${ordinal(term_totals[t.number].position)}/${total_students}` : '—'}
+            annualVal={position != null ? `${ordinal(position)}/${total_students}` : '—'}
+            bold highlight />
         </tbody>
       </table>
 
-      {/* ── Class teacher + Deliberation ── */}
-      <div className="mt-3 border-t border-black pt-2" style={{ fontSize: '9px' }}>
-        <div className="font-bold mb-2">
-          {cls.class_teacher} (Class Trainer)'s Comments &amp; signature: ____________________
+      {/* ── CLASS TEACHER + DELIBERATION ── */}
+      <div style={{ marginTop: '8px', borderTop: '1px solid black', paddingTop: '4px', fontSize: '9px' }}>
+        <div style={{ fontWeight: 'bold', marginBottom: '4px' }}>
+          {cls.class_teacher || 'Class Trainer'}'s Comments &amp; signature:
+          <span style={{ fontWeight: 'normal', marginLeft: '8px' }}>_______________________________________</span>
         </div>
-        <div className="grid grid-cols-2 gap-4 mt-2">
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px', marginTop: '8px' }}>
           <div>
-            <div className="font-semibold mb-1">Deliberation:</div>
+            <div style={{ fontWeight: '600', marginBottom: '4px' }}>Deliberation:</div>
             {['Promoted at 1st sitting', 'Promoted after re-assessment', 'Re-assessment required', 'Advised to repeat', 'Promoted elsewhere'].map(d => (
-              <div key={d} className="flex items-center gap-2 mb-0.5">
-                <span className="border border-black inline-block w-3 h-3 flex-shrink-0" />
+              <div key={d} style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '3px' }}>
+                <span style={{ border: '1px solid black', display: 'inline-block', width: '10px', height: '10px', flexShrink: 0 }} />
                 <span>{d}</span>
               </div>
             ))}
           </div>
-          <div className="text-right">
-            <div className="mb-4">Date: _______________</div>
-            <div className="font-bold">RUKUNDO Wilson</div>
+          <div style={{ textAlign: 'right' }}>
+            <div style={{ marginBottom: '20px' }}>Date: _______________</div>
+            <div style={{ fontWeight: 'bold' }}>RUKUNDO Wilson</div>
             <div>School Manager</div>
-            <div className="mt-2">Signature: _______________</div>
+            <div style={{ marginTop: '8px' }}>Signature: _______________</div>
           </div>
         </div>
       </div>
 
-      {/* ── Footer legend ── */}
-      <div className="mt-2 border-t border-black pt-1" style={{ fontSize: '8px' }}>
-        <p><strong>Module Weight</strong> = Module's learning hours × Credit × 10</p>
-        <p><strong>Passing Line:</strong> 50% for mathematics, sciences and complementary modules; 70% for core modules</p>
-        <p><strong>Module Annual Average:</strong> (Average of Formative A + Average of Integrated A + Average of Comprehensive A) / number of assessed terms</p>
-        <p><strong>N/A</strong> = Not Applicable &nbsp; <strong>C</strong> = Competent &nbsp; <strong>NYC</strong> = Not Yet Competent &nbsp; <strong>P</strong> = In progress</p>
+      {/* ── LEGEND ── */}
+      <div style={{ marginTop: '8px', borderTop: '1px solid black', paddingTop: '4px', fontSize: '7.5px' }}>
+        <p style={{ margin: '1px 0' }}><strong>Module Weight</strong> = Module's learning hours × Credit × 10</p>
+        <p style={{ margin: '1px 0' }}><strong>Passing Line:</strong> 50% for mathematics, sciences and complementary modules; 70% for core modules (specific and general modules)</p>
+        <p style={{ margin: '1px 0' }}><strong>Module Annual Average:</strong> (Average of Formative A + Average of Integrated A + Average of Comprehensive A) / number of assessed terms</p>
+        <p style={{ margin: '2px 0' }}>
+          <strong>N/A</strong> = Not Applicable &nbsp;&nbsp;
+          <strong>C</strong> = Competent &nbsp;&nbsp;
+          <strong>NYC</strong> = Not Yet Competent &nbsp;&nbsp;
+          <strong>P</strong> = In progress
+        </p>
       </div>
     </div>
   )
 }
 
-// ── Selector: pick class then student ─────────────────────────
+// ── Rotated term column headers ────────────────────────────────
+function TermHeaders() {
+  const labels = ['Formative\nAssessment', 'Integrated\nAssessment', 'Comprehensive\nAssessment', 'Average\nMarks']
+  return (
+    <>
+      {labels.map(l => (
+        <th key={l} style={{
+          border: '1px solid black', textAlign: 'center', width: '20px', padding: '2px', verticalAlign: 'bottom',
+        }}>
+          <div style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)', height: '55px', fontSize: '7px', lineHeight: '1.2', whiteSpace: 'pre-line' }}>
+            {l}
+          </div>
+        </th>
+      ))}
+    </>
+  )
+}
+
+// ── Summary row (Totals, %, Position) ─────────────────────────
+function SummaryRow({ label, terms, getTermVal, annualVal, bold, highlight }) {
+  const bg = highlight ? '#e8e8e8' : '#f0f0f0'
+  const fw = bold ? 'bold' : 'normal'
+  return (
+    <tr style={{ backgroundColor: bg, fontWeight: fw }}>
+      <td colSpan={3} style={{ border: '1px solid black', padding: '2px 6px', textAlign: 'right', fontSize: '8px' }}>
+        {label}
+      </td>
+      {terms.map(t => (
+        <td key={t.number} colSpan={4} style={{ border: '1px solid black', padding: '2px 4px', textAlign: 'center', fontSize: '8px' }}>
+          {getTermVal(t)}
+        </td>
+      ))}
+      <td colSpan={4} style={{ border: '1px solid black', padding: '2px 4px', textAlign: 'center', fontSize: highlight ? '10px' : '8px', fontWeight: 'bold' }}>
+        {annualVal}
+      </td>
+    </tr>
+  )
+}
+
+// ── Class selector → student selector ─────────────────────────
 function ReportSelector({ onSelect }) {
   const [selectedClass, setSelectedClass] = useState(null)
 
   const { data: classesData, isLoading: loadingClasses } = useQuery({
-    queryKey: ['classes-report'],
-    queryFn:  getClasses,
+    queryKey: ['classes-report'], queryFn: getClasses,
   })
   const classes = classesData?.data?.results || classesData?.data || []
 
@@ -238,25 +323,20 @@ function ReportSelector({ onSelect }) {
   })
   const enrolments = enrolData?.data?.results || enrolData?.data || []
 
-  return (
-    <div className="space-y-5 max-w-3xl">
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">Report Cards</h1>
-          <p className="page-subtitle">Generate and print Learner Assessment Reports</p>
+  if (!selectedClass) {
+    return (
+      <div className="space-y-5 max-w-4xl">
+        <div className="page-header">
+          <div>
+            <h1 className="page-title">Report Cards</h1>
+            <p className="page-subtitle">Generate and print official Learner Assessment Reports</p>
+          </div>
         </div>
-      </div>
-
-      <div className="alert-info flex gap-2">
-        <AlertCircle size={15} className="text-blue-500 flex-shrink-0 mt-0.5" />
-        <span className="text-sm">
-          Select a class, then a student to view and print their assessment report.
-        </span>
-      </div>
-
-      {/* Class selection */}
-      {!selectedClass ? (
-        loadingClasses ? (
+        <div className="alert-info flex gap-2">
+          <AlertCircle size={15} className="text-blue-500 flex-shrink-0 mt-0.5" />
+          <span className="text-sm">Select a class, then click a student to view their report card.</span>
+        </div>
+        {loadingClasses ? (
           <div className="animate-pulse space-y-3">{[1,2,3].map(i => <div key={i} className="h-16 bg-slate-100 rounded" />)}</div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -267,64 +347,69 @@ function ReportSelector({ onSelect }) {
                   <div className="w-10 h-10 rounded-xl bg-navy flex items-center justify-center group-hover:bg-teal-500 transition-colors">
                     <Users size={18} className="text-white" />
                   </div>
-                  <div>
+                  <div className="flex-1">
                     <div className="font-bold text-navy text-lg">{cls.label}</div>
                     <div className="text-xs text-slate-400">{cls.year_label} · {cls.student_count ?? 0} students</div>
                   </div>
-                  <ChevronRight size={16} className="text-slate-300 group-hover:text-teal-500 ml-auto" />
+                  <ChevronRight size={16} className="text-slate-300 group-hover:text-teal-500" />
                 </div>
               </button>
             ))}
           </div>
-        )
-      ) : (
-        <div className="space-y-4">
-          <div className="flex items-center gap-3">
-            <button onClick={() => setSelectedClass(null)} className="btn-secondary flex items-center gap-1.5">
-              <ArrowLeft size={14} /> All Classes
-            </button>
-            <span className="font-bold text-navy text-lg">Class {selectedClass.label}</span>
-          </div>
+        )}
+      </div>
+    )
+  }
 
-          {loadingStudents ? (
-            <div className="animate-pulse space-y-3">{[1,2,3,4].map(i => <div key={i} className="h-12 bg-slate-100 rounded" />)}</div>
-          ) : (
-            <div className="card p-0 overflow-hidden">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>#</th><th>Student No.</th><th>Full Name</th><th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {enrolments.map((e, idx) => (
-                    <tr key={e.id}>
-                      <td className="text-slate-400 text-xs">{idx + 1}</td>
-                      <td className="font-mono text-xs text-slate-500">{e.student_no}</td>
-                      <td>
-                        <div className="flex items-center gap-2">
-                          <div className="w-7 h-7 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-700 text-xs font-bold">
-                            {e.student_name?.[0]?.toUpperCase()}
-                          </div>
-                          <span className="font-semibold text-navy">{e.student_name}</span>
-                        </div>
-                      </td>
-                      <td>
-                        <button
-                          onClick={() => onSelect(e.student, selectedClass.id, e.student_name)}
-                          className="btn-primary btn-sm flex items-center gap-1.5">
-                          <Printer size={12} /> View Report
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                  {enrolments.length === 0 && (
-                    <tr><td colSpan={4} className="text-center py-10 text-slate-400">No students in this class.</td></tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          )}
+  return (
+    <div className="space-y-5 max-w-4xl">
+      <div className="page-header">
+        <div className="flex items-center gap-3">
+          <button onClick={() => setSelectedClass(null)} className="btn-secondary flex items-center gap-1.5">
+            <ArrowLeft size={14} /> All Classes
+          </button>
+          <div>
+            <h1 className="page-title">Report Cards — {selectedClass.label}</h1>
+            <p className="page-subtitle">{enrolments.length} students</p>
+          </div>
+        </div>
+      </div>
+
+      {loadingStudents ? (
+        <div className="animate-pulse space-y-3">{[1,2,3,4].map(i => <div key={i} className="h-12 bg-slate-100 rounded" />)}</div>
+      ) : (
+        <div className="card p-0 overflow-hidden">
+          <table className="data-table">
+            <thead>
+              <tr><th>#</th><th>Student No.</th><th>Full Name</th><th></th></tr>
+            </thead>
+            <tbody>
+              {enrolments.map((e, idx) => (
+                <tr key={e.id}>
+                  <td className="text-slate-400 text-xs">{idx + 1}</td>
+                  <td className="font-mono text-xs text-slate-500">{e.student_no}</td>
+                  <td>
+                    <div className="flex items-center gap-2">
+                      <div className="w-7 h-7 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-700 text-xs font-bold">
+                        {e.student_name?.[0]?.toUpperCase()}
+                      </div>
+                      <span className="font-semibold text-navy">{e.student_name}</span>
+                    </div>
+                  </td>
+                  <td>
+                    <button
+                      onClick={() => onSelect(e.student, selectedClass.id, e.student_name)}
+                      className="btn-primary btn-sm flex items-center gap-1.5">
+                      <Printer size={12} /> View Report
+                    </button>
+                  </td>
+                </tr>
+              ))}
+              {enrolments.length === 0 && (
+                <tr><td colSpan={4} className="text-center py-10 text-slate-400">No students in this class.</td></tr>
+              )}
+            </tbody>
+          </table>
         </div>
       )}
     </div>
@@ -333,19 +418,14 @@ function ReportSelector({ onSelect }) {
 
 // ── Main page ──────────────────────────────────────────────────
 export default function ReportCard() {
-  const [params, setParams] = useState(null)   // { studentId, classId, studentName }
+  const [params, setParams] = useState(null)
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['report-card', params?.studentId, params?.classId],
     queryFn:  () => getReport(params.studentId, params.classId),
     enabled:  !!params,
   })
-
   const reportData = data?.data
-
-  const handlePrint = () => {
-    window.print()
-  }
 
   if (!params) {
     return <ReportSelector onSelect={(sid, cid, name) => setParams({ studentId: sid, classId: cid, studentName: name })} />
@@ -353,7 +433,7 @@ export default function ReportCard() {
 
   return (
     <div className="space-y-4 max-w-5xl">
-      {/* Controls — hidden when printing */}
+      {/* Controls — hidden on print */}
       <div className="print:hidden page-header">
         <div className="flex items-center gap-3">
           <button onClick={() => setParams(null)} className="btn-secondary flex items-center gap-1.5">
@@ -364,7 +444,7 @@ export default function ReportCard() {
             <p className="page-subtitle">Learner Assessment Report</p>
           </div>
         </div>
-        <button onClick={handlePrint} className="btn-primary flex items-center gap-2">
+        <button onClick={() => window.print()} className="btn-primary flex items-center gap-2">
           <Printer size={15} /> Print / Save PDF
         </button>
       </div>
@@ -374,20 +454,17 @@ export default function ReportCard() {
           {[1,2,3,4,5].map(i => <div key={i} className="h-12 bg-slate-100 rounded" />)}
         </div>
       ) : error ? (
-        <div className="alert-danger print:hidden">Failed to load report card data.</div>
+        <div className="alert-danger print:hidden">Failed to load report card.</div>
       ) : reportData ? (
         <>
-          {/* Print hint */}
           <div className="alert-info flex gap-2 print:hidden">
             <AlertCircle size={15} className="text-blue-500 flex-shrink-0 mt-0.5" />
             <span className="text-sm">
-              Click <strong>Print / Save PDF</strong> to open the browser print dialog.
-              Set paper to <strong>A4</strong>, enable <strong>Background graphics</strong>, set margins to <strong>Minimum</strong>.
+              Click <strong>Print / Save PDF</strong>. Set paper to <strong>A4 landscape</strong>,
+              enable <strong>Background graphics</strong>, margins to <strong>None / Minimum</strong>.
             </span>
           </div>
-
-          {/* The actual printable report */}
-          <div className="border border-slate-200 rounded-xl overflow-hidden shadow-lg print:border-0 print:shadow-none print:rounded-none">
+          <div className="border border-slate-200 rounded-xl overflow-auto print:border-0 print:rounded-none print:overflow-visible">
             <ReportCardPrint data={reportData} />
           </div>
         </>

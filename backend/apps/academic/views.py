@@ -1942,6 +1942,12 @@ class ReportCardViewSet(viewsets.ViewSet):
         total_subjects = len(assignments)
         class_max_per_term = total_subjects * 100
 
+        # Compute per-term position for this student vs all classmates
+        # For each term: get all students' total points in that term
+        submitted_statuses = [
+            'cat_submitted', 'exam_draft', 'exam_submitted', 'approved', 'published'
+        ]
+
         term_totals = {}
         for t in terms:
             avgs = [
@@ -1949,19 +1955,85 @@ class ReportCardViewSet(viewsets.ViewSet):
                 for row in subject_rows
                 if row['terms'].get(t.number) and row['terms'][t.number]['average'] is not None
             ]
-            # All subjects use class_max (missing = 0)
             total_pts = sum(avgs)
-            pct       = round(total_pts / class_max_per_term * 100, 2) if class_max_per_term > 0 else None
+            pct = round(total_pts / class_max_per_term * 100, 2) if class_max_per_term > 0 else None
             term_totals[t.number] = {
                 'total_points': round(total_pts, 2),
                 'class_max':    class_max_per_term,
                 'percentage':   pct,
+                'position':     None,  # filled below after we know all students' scores
             }
+
+        # Compute per-term rankings across all classmates
+        # (expensive but accurate — cached by the query above)
+        all_enrolments_for_term = Enrolment.objects.filter(
+            class_def=class_def, status='active'
+        ).select_related('student')
+
+        for t in terms:
+            classmate_scores = []
+            for e in all_enrolments_for_term:
+                t_recs = SubjectMarkRecord.objects.filter(
+                    student=e.student,
+                    subject_assignment__class_def=class_def,
+                    term__number=t.number,
+                    status__in=submitted_statuses,
+                )
+                t_rec_map = {r.subject_assignment_id: r for r in t_recs}
+                t_pts = sum(
+                    float(t_rec_map[a.id].total_on_100) if a.id in t_rec_map and t_rec_map[a.id].total_on_100 else 0
+                    for a in assignments
+                )
+                classmate_scores.append({'student_id': e.student_id, 'total': round(t_pts, 2)})
+
+            classmate_scores.sort(key=lambda x: x['total'], reverse=True)
+            pos = 1
+            for i, entry in enumerate(classmate_scores):
+                if i > 0 and entry['total'] < classmate_scores[i-1]['total']:
+                    pos = i + 1
+                entry['position'] = pos
+
+            this_student = next((e for e in classmate_scores if e['student_id'] == student.id), None)
+            if this_student:
+                term_totals[t.number]['position'] = this_student['position']
 
         # Annual totals
         all_annual_avgs = [row['annual_avg'] for row in subject_rows if row['annual_avg'] is not None]
         annual_total_pts = sum(all_annual_avgs)
         annual_pct       = round(annual_total_pts / class_max_per_term * 100, 2) if class_max_per_term > 0 else None
+
+        # ── Class ranking: compute position for this student ──────
+        # Get all active students in this class and their grand totals
+        all_enrolments = Enrolment.objects.filter(
+            class_def=class_def, status='active'
+        ).select_related('student')
+        total_students_in_class = all_enrolments.count()
+
+        all_totals = []
+        for e in all_enrolments:
+            recs = SubjectMarkRecord.objects.filter(
+                student=e.student,
+                subject_assignment__class_def=class_def,
+                status__in=submitted_statuses,
+            )
+            rec_map = {r.subject_assignment_id: r for r in recs}
+            pts = sum(
+                float(rec_map[a.id].total_on_100) if a.id in rec_map and rec_map[a.id].total_on_100 else 0
+                for a in assignments
+            )
+            all_totals.append({'student_id': e.student_id, 'total': round(pts, 2)})
+
+        all_totals.sort(key=lambda x: x['total'], reverse=True)
+
+        # Assign positions (tied students share the same position)
+        pos = 1
+        for i, entry in enumerate(all_totals):
+            if i > 0 and entry['total'] < all_totals[i-1]['total']:
+                pos = i + 1
+            entry['position'] = pos
+
+        student_entry  = next((e for e in all_totals if e['student_id'] == student.id), None)
+        student_position = student_entry['position'] if student_entry else None
 
         # Guardian
         guardian_link = student.guardians.select_related('guardian').filter(
@@ -1970,11 +2042,11 @@ class ReportCardViewSet(viewsets.ViewSet):
 
         return Response({
             'student': {
-                'id':             student.id,
-                'full_name':      student.full_name,
-                'student_number': student.student_number,
-                'gender':         student.gender,
-                'guardian_phone': guardian_link.guardian.phone if guardian_link else None,
+                'id':              student.id,
+                'full_name':       student.full_name,
+                'student_number':  student.student_number,
+                'gender':          student.gender,
+                'guardian_phone':  guardian_link.guardian.phone if guardian_link else None,
             },
             'class': {
                 'id':              class_def.id,
@@ -1984,17 +2056,20 @@ class ReportCardViewSet(viewsets.ViewSet):
                 'level_code':      class_def.level.code,
                 'year_label':      class_def.academic_year.label,
                 'class_teacher':   class_teacher_name,
+                'total_students':  total_students_in_class,
             },
             'terms': [
                 {'number': t.number, 'label': t.label, 'status': t.status}
                 for t in terms
             ],
-            'subjects':       subject_rows,
-            'term_totals':    term_totals,
+            'subjects':            subject_rows,
+            'term_totals':         term_totals,
             'annual_total_points': round(annual_total_pts, 2),
-            'annual_class_max':   class_max_per_term,
-            'annual_percentage':  annual_pct,
-            'total_subjects':     total_subjects,
+            'annual_class_max':    class_max_per_term,
+            'annual_percentage':   annual_pct,
+            'total_subjects':      total_subjects,
+            'position':            student_position,
+            'total_students':      total_students_in_class,
         })
 
     @action(detail=False, methods=['get'], url_path='class')
