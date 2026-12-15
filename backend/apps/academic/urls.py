@@ -9,6 +9,7 @@ from .views import (
     SubjectViewSet, SubjectAssignmentViewSet,
     SubjectMarkRecordViewSet,
     ClassResultsViewSet,
+    TermViewSet, ReportCardViewSet,
 )
 
 router = DefaultRouter()
@@ -30,5 +31,7 @@ router.register('subjects',            SubjectViewSet,            basename='subj
 router.register('subject-assignments', SubjectAssignmentViewSet,  basename='subject-assignment')
 router.register('subject-marks',       SubjectMarkRecordViewSet,  basename='subject-mark')
 router.register('class-results',       ClassResultsViewSet,       basename='class-results')
+router.register('terms',               TermViewSet,               basename='term')
+router.register('report-card',         ReportCardViewSet,         basename='report-card')
 
 urlpatterns = router.urls

@@ -306,6 +306,58 @@ class Enrolment(models.Model):
 
 
 # ─────────────────────────────────────────────────────────────
+# TERM
+# ─────────────────────────────────────────────────────────────
+class Term(models.Model):
+    """
+    One of three terms in an academic year.
+    Admin opens/closes each term. Only the active (open) term
+    accepts new mark entries.
+    """
+    TERM_1 = 1
+    TERM_2 = 2
+    TERM_3 = 3
+    TERM_CHOICES = [(1, '1st Term'), (2, '2nd Term'), (3, '3rd Term')]
+
+    STATUS_OPEN   = 'open'
+    STATUS_CLOSED = 'closed'
+    STATUS_CHOICES = [(STATUS_OPEN, 'Open'), (STATUS_CLOSED, 'Closed')]
+
+    academic_year = models.ForeignKey(
+        AcademicYear, on_delete=models.CASCADE, related_name='terms'
+    )
+    number        = models.PositiveSmallIntegerField(choices=TERM_CHOICES)   # 1, 2, 3
+    status        = models.CharField(max_length=10, choices=STATUS_CHOICES, default=STATUS_OPEN)
+    start_date    = models.DateField(null=True, blank=True)
+    end_date      = models.DateField(null=True, blank=True)
+    opened_by     = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True,
+        on_delete=models.SET_NULL, related_name='opened_terms'
+    )
+    closed_by     = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True,
+        on_delete=models.SET_NULL, related_name='closed_terms'
+    )
+    created_at    = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table     = 'term'
+        unique_together = ('academic_year', 'number')
+        ordering     = ['academic_year', 'number']
+
+    def __str__(self):
+        return f'{self.academic_year.label} — Term {self.number}'
+
+    @property
+    def label(self):
+        return f'{self.number}{"st" if self.number == 1 else "nd" if self.number == 2 else "rd"} Term'
+
+    @property
+    def is_open(self):
+        return self.status == self.STATUS_OPEN
+
+
+# ─────────────────────────────────────────────────────────────
 # PROMOTION LOG
 # ─────────────────────────────────────────────────────────────
 class PromotionLog(models.Model):
@@ -381,13 +433,25 @@ class SubjectMarkRecord(models.Model):
     )
     student     = models.ForeignKey('Student', on_delete=models.PROTECT, related_name='subject_records')
 
-    # CAT marks
+    # Term — which term these marks belong to (null = legacy/unassigned → treated as Term 1)
+    term        = models.ForeignKey(
+        'Term', on_delete=models.PROTECT, related_name='mark_records',
+        null=True, blank=True,
+        help_text='Which term these marks belong to'
+    )
+
+    # CAT marks → Formative Assessment
     cat_mark        = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
     cat_max         = models.PositiveSmallIntegerField(default=40)
-    cat_attendance  = models.CharField(max_length=20, default='not_entered')  # 'present'|'absent'|'not_entered'
+    cat_attendance  = models.CharField(max_length=20, default='not_entered')
     cat_submitted_at= models.DateTimeField(null=True, blank=True)
 
-    # Exam marks
+    # Integrated Assessment (middle component — optional / N/A)
+    integrated_mark     = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    integrated_max      = models.PositiveSmallIntegerField(null=True, blank=True)
+    integrated_attendance = models.CharField(max_length=20, default='not_entered')
+
+    # Exam marks → Comprehensive Assessment
     exam_mark       = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
     exam_max        = models.PositiveSmallIntegerField(default=60)
     exam_attendance = models.CharField(max_length=20, default='not_entered')
@@ -427,37 +491,41 @@ class SubjectMarkRecord(models.Model):
 
     def compute_total(self):
         """
-        Compute raw total and normalised score on /100.
+        Compute term average on /100 (total_on_100).
 
-        Each component (CAT, Exam) is normalised to its own weight proportionally:
-          - Only CAT entered:  score = (cat / cat_max) × 100
-          - Only Exam entered: score = (exam / exam_max) × 100
-          - Both entered:      score = (cat + exam) / (cat_max + exam_max) × 100
+        Components:
+          - Formative (CAT): cat_mark / cat_max * 100
+          - Integrated: integrated_mark / integrated_max * 100  (if applicable)
+          - Comprehensive (Exam): exam_mark / exam_max * 100
 
-        This keeps the per-subject score always within 0–100 regardless of
-        which components have been completed.
+        Term average = sum of normalised components / number of components entered.
+        raw total_mark = sum of raw marks entered.
+        total_on_100   = average of normalised component scores (each /100).
         """
-        cat  = float(self.cat_mark  or 0) if self.cat_mark  is not None else None
-        exam = float(self.exam_mark or 0) if self.exam_mark is not None else None
-
-        # Raw total — sum of whatever has been entered
-        self.total_mark = (cat or 0) + (exam or 0)
+        scores   = []  # normalised 0-100 scores per component
+        raw_sum  = 0.0
 
         cat_max  = float(self.cat_max  or 100)
         exam_max = float(self.exam_max or 100)
 
-        if cat is not None and exam is not None:
-            # Both entered — full combined score
-            combined_max = cat_max + exam_max
-            self.total_on_100 = round((cat + exam) / combined_max * 100, 2) if combined_max > 0 else None
-        elif cat is not None:
-            # CAT only
-            self.total_on_100 = round(cat / cat_max * 100, 2) if cat_max > 0 else None
-        elif exam is not None:
-            # Exam only (unusual but handle it)
-            self.total_on_100 = round(exam / exam_max * 100, 2) if exam_max > 0 else None
-        else:
-            self.total_on_100 = None
+        if self.cat_mark is not None:
+            cat = float(self.cat_mark)
+            raw_sum += cat
+            scores.append(round(cat / cat_max * 100, 2) if cat_max > 0 else 0)
+
+        if self.integrated_mark is not None and self.integrated_max:
+            integ = float(self.integrated_mark)
+            imax  = float(self.integrated_max)
+            raw_sum += integ
+            scores.append(round(integ / imax * 100, 2) if imax > 0 else 0)
+
+        if self.exam_mark is not None:
+            exam = float(self.exam_mark)
+            raw_sum += exam
+            scores.append(round(exam / exam_max * 100, 2) if exam_max > 0 else 0)
+
+        self.total_mark   = round(raw_sum, 2)
+        self.total_on_100 = round(sum(scores) / len(scores), 2) if scores else None
 
 
 

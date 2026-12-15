@@ -27,6 +27,8 @@ import StudentDetail      from '@/pages/staff/students/StudentDetail'
 import PromoteStudents    from '@/pages/staff/students/PromoteStudents'
 import MarksAndResults    from '@/pages/staff/academic/MarksAndResults'
 import SubjectMarks       from '@/pages/staff/academic/SubjectMarks'
+import Terms              from '@/pages/staff/academic/Terms'
+import ReportCard         from '@/pages/staff/academic/ReportCard'
 
 // ── Admin pages ───────────────────────────────────────────────
 import Teachers           from '@/pages/staff/admin/Teachers'
@@ -72,6 +74,8 @@ export default function App() {
         <Route path="students/:id"       element={<StudentDetail />} />
         <Route path="marks-results"      element={<MarksAndResults />} />
         <Route path="subject-marks"      element={<SubjectMarks />} />
+        <Route path="terms"              element={<Terms />} />
+        <Route path="report-cards"       element={<ReportCard />} />
         <Route path="teachers"           element={<Teachers />} />
         <Route path="users"              element={<UserAccounts />} />
         <Route path="subjects"           element={<Subjects />} />

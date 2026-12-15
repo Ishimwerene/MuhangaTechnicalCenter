@@ -7,8 +7,25 @@ from .models import (
     Student, ParentGuardian, StudentGuardian,
     Enrolment, PromotionLog, PromotionLogEntry,
     Assessment, Mark,
-    Subject, SubjectAssignment, SubjectMarkRecord,
+    Subject, SubjectAssignment, SubjectMarkRecord, Term,
 )
+
+
+# ── Term ──────────────────────────────────────────────────────
+class TermSerializer(serializers.ModelSerializer):
+    year_label    = serializers.CharField(source='academic_year.label', read_only=True)
+    opened_by_name = serializers.CharField(source='opened_by.full_name', read_only=True)
+    closed_by_name = serializers.CharField(source='closed_by.full_name', read_only=True)
+    label         = serializers.CharField(read_only=True)
+
+    class Meta:
+        model  = Term
+        fields = [
+            'id', 'academic_year', 'year_label', 'number', 'label',
+            'status', 'start_date', 'end_date',
+            'opened_by_name', 'closed_by_name', 'created_at',
+        ]
+        read_only_fields = ['created_at']
 
 
 # ── Subject ───────────────────────────────────────────────────
@@ -67,7 +84,9 @@ class SubjectMarkRecordSerializer(serializers.ModelSerializer):
     student_name     = serializers.CharField(source='student.full_name',         read_only=True)
     student_number   = serializers.CharField(source='student.student_number',    read_only=True)
     subject_name     = serializers.CharField(source='subject_assignment.subject.name', read_only=True)
+    subject_code     = serializers.CharField(source='subject_assignment.subject.code', read_only=True)
     class_label      = serializers.CharField(source='subject_assignment.class_def.label', read_only=True)
+    term_number      = serializers.IntegerField(source='term.number', read_only=True)
     entered_by_name  = serializers.SerializerMethodField()
     approved_by_name = serializers.SerializerMethodField()
     rejected_by_name = serializers.SerializerMethodField()
@@ -85,8 +104,10 @@ class SubjectMarkRecordSerializer(serializers.ModelSerializer):
         model  = SubjectMarkRecord
         fields = [
             'id', 'subject_assignment', 'student', 'student_name', 'student_number',
-            'subject_name', 'class_label',
+            'subject_name', 'subject_code', 'class_label',
+            'term', 'term_number',
             'cat_mark', 'cat_max', 'cat_attendance', 'cat_submitted_at',
+            'integrated_mark', 'integrated_max', 'integrated_attendance',
             'exam_mark', 'exam_max', 'exam_attendance', 'exam_submitted_at',
             'total_mark', 'total_on_100', 'position',
             'status', 'rejection_reason',

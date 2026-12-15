@@ -32,7 +32,9 @@ const ADMIN_NAV = [
     items: [
       { label: 'Academic Years',  to: '/staff/academic-years',  icon: CalendarDays },
       { label: 'Classes',         to: '/staff/classes',          icon: BookOpen },
+      { label: 'Terms',           to: '/staff/terms',            icon: CalendarDays },
       { label: 'Marks & Results', to: '/staff/marks-results',    icon: Award },
+      { label: 'Report Cards',    to: '/staff/report-cards',     icon: FileText },
     ],
   },
   {
