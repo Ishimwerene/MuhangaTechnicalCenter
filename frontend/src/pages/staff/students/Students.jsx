@@ -3,6 +3,8 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import toast from 'react-hot-toast'
+// @ts-ignore
+import Pagination, { usePagination } from '@/components/ui/Pagination'
 import {
   Users, Plus, Search, TrendingUp, X, Eye,
   CheckCircle2, AlertCircle, BookOpen, Phone,
@@ -341,6 +343,8 @@ function ClassStudentsView({ cls, onBack }) {
     e.student_no?.toLowerCase().includes(search.toLowerCase())
   )
 
+  const { page, setPage, pageCount, paginated: pagedEnrol } = usePagination(filtered, 30)
+
   return (
     <div className="space-y-5 max-w-6xl">
       {/* Header */}
@@ -389,9 +393,9 @@ function ClassStudentsView({ cls, onBack }) {
               </tr>
             </thead>
             <tbody>
-              {filtered.map((e, idx) => (
+              {pagedEnrol.map((e, idx) => (
                 <tr key={e.id}>
-                  <td className="text-slate-400 text-xs">{idx + 1}</td>
+                  <td className="text-slate-400 text-xs">{(page - 1) * 30 + idx + 1}</td>
                   <td className="font-mono text-xs text-slate-500">{e.student_no}</td>
                   <td>
                     <div className="flex items-center gap-2.5">
@@ -428,6 +432,9 @@ function ClassStudentsView({ cls, onBack }) {
             </tbody>
           </table>
         )}
+        <div className="px-4">
+          <Pagination page={page} pageCount={pageCount} onPage={setPage} total={filtered.length} pageSize={30} />
+        </div>
       </div>
 
       {showAdd && (
@@ -476,6 +483,8 @@ export default function Students() {
     const matchStatus = !statusF || s.status === statusF
     return matchSearch && matchStatus
   })
+
+  const { page: sPage, setPage: setSPage, pageCount: sPageCount, paginated: pagedStudents } = usePagination(filtered, 30)
 
   const counts = {
     active:      students.filter(s => s.status === 'active').length,
@@ -610,7 +619,7 @@ export default function Students() {
                   </tr>
                 </thead>
                 <tbody>
-                  {filtered.map(s => (
+                  {pagedStudents.map(s => (
                     <tr key={s.id}>
                       <td className="font-mono text-xs text-slate-500">{s.student_number}</td>
                       <td>
@@ -661,6 +670,9 @@ export default function Students() {
                 </tbody>
               </table>
             )}
+            <div className="px-4">
+              <Pagination page={sPage} pageCount={sPageCount} onPage={setSPage} total={filtered.length} pageSize={30} />
+            </div>
           </div>
         </>
       )}

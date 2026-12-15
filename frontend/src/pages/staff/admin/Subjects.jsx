@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useForm, Controller } from 'react-hook-form'
 import toast from 'react-hot-toast'
 import {
   BookMarked, Plus, Search, X, Edit2, Trash2,
@@ -9,6 +8,7 @@ import {
 import api from '@/api/client'
 import { getTeachers, getClasses, getProgrammes } from '@/api/academic'
 import clsx from 'clsx'
+import Pagination, { usePagination } from '@/components/ui/Pagination'
 
 const getSubjects    = (programmeId) => api.get('/academic/subjects/', { params: programmeId ? { programme: programmeId } : {} })
 const getAssignments = ()            => api.get('/academic/subject-assignments/')
@@ -52,7 +52,8 @@ function SubjectModal({ item, onClose }) {
         : api.post('/academic/subjects/', payload)
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['subjects'] })
+      // Invalidate ALL subject queries regardless of programme filter
+      qc.invalidateQueries({ queryKey: ['subjects'], exact: false })
       toast.success(isEdit ? 'Subject updated.' : 'Subject added.')
       onClose()
     },
@@ -100,9 +101,10 @@ function SubjectModal({ item, onClose }) {
                 {errors.name && <p className="text-red-500 text-xs mt-1">{errors.name.message}</p>}
               </div>
               <div>
-                <label className="field-label">Code (optional)</label>
-                <input className="input" placeholder="e.g. PY101"
-                  {...register('code')} />
+                <label className="field-label">Code * <span className="text-slate-400 font-normal">(e.g. PY101, JS001)</span></label>
+                <input className={`input ${errors.code ? 'input-error' : ''}`} placeholder="e.g. PY101"
+                  {...register('code', { required: 'Subject code is required' })} />
+                {errors.code && <p className="text-red-500 text-xs mt-1">{errors.code.message}</p>}
               </div>
               <div className="flex items-center gap-3 mt-6">
                 <input type="checkbox" id="subj_active" className="w-4 h-4 accent-teal-500"
@@ -214,7 +216,7 @@ function AssignSubjectModal({ onClose }) {
   const watchSubject = watch('subject')
 
   const { data: progsData }    = useQuery({ queryKey: ['programmes'],          queryFn: getProgrammes })
-  const { data: subjectsData } = useQuery({ queryKey: ['subjects', selectedProg], queryFn: () => getSubjects(selectedProg) })
+  const { data: subjectsData } = useQuery({ queryKey: ['subjects-all'],        queryFn: () => api.get('/academic/subjects/') })
   const { data: teachersData } = useQuery({ queryKey: ['teachers'],            queryFn: getTeachers })
   const { data: yearsData }    = useQuery({ queryKey: ['years'],               queryFn: () => api.get('/academic/years/') })
   const { data: classesData }  = useQuery({
@@ -226,12 +228,27 @@ function AssignSubjectModal({ onClose }) {
       },
     }),
   })
+  // Get already-assigned subjects for the selected class
+  const watchClassId = watch('class_def')
+  const { data: existingAssignData } = useQuery({
+    queryKey: ['existing-assignments', watchClassId],
+    queryFn:  () => api.get('/academic/subject-assignments/', { params: { class_def: watchClassId } }),
+    enabled:  !!watchClassId,
+  })
 
-  const programmes = progsData?.data?.results    || progsData?.data    || []
-  const subjects   = (subjectsData?.data?.results || subjectsData?.data || []).filter(s => s.is_active !== false)
-  const teachers   = teachersData?.data?.results  || teachersData?.data  || []
-  const years      = yearsData?.data?.results     || yearsData?.data     || []
-  const classes    = classesData?.data?.results   || classesData?.data   || []
+  const programmes     = progsData?.data?.results    || progsData?.data    || []
+  const allSubjects    = (subjectsData?.data?.results || subjectsData?.data || []).filter(s => s.is_active !== false)
+  const teachers       = teachersData?.data?.results  || teachersData?.data  || []
+  const years          = yearsData?.data?.results     || yearsData?.data     || []
+  const classes        = classesData?.data?.results   || classesData?.data   || []
+  const existingSubIds = new Set((existingAssignData?.data?.results || existingAssignData?.data || []).map(a => a.subject))
+
+  // Filter by programme selection AND hide already-assigned subjects for the chosen class
+  const subjects = allSubjects.filter(s => {
+    const matchProg = !selectedProg || s.programme_names?.some(p => String(p.id) === String(selectedProg))
+    const notAssigned = !watchClassId || !existingSubIds.has(s.id)
+    return matchProg && notAssigned
+  })
 
   const mutation = useMutation({
     mutationFn: (data) => api.post('/academic/subject-assignments/', {
@@ -298,9 +315,13 @@ function AssignSubjectModal({ onClose }) {
                   </option>
                 ))}
               </select>
-              {subjects.length === 0 && selectedProg && (
+              {subjects.length === 0 && (
                 <p className="text-xs text-amber-600 mt-1">
-                  No subjects linked to this programme. Edit the subject and add this programme to it.
+                  {watchClassId
+                    ? 'All subjects are already assigned to this class, or no subjects linked to this programme.'
+                    : selectedProg
+                      ? 'No subjects linked to this programme. Edit the subject and add this programme.'
+                      : 'No subjects found.'}
                 </p>
               )}
             </div>
@@ -433,13 +454,13 @@ function EditAssignmentModal({ assignment, onClose }) {
 
 // ── Main Page ───────────────────────────────────────────────────
 export default function Subjects() {
-  const [tab,         setTab]        = useState('subjects')
-  const [showNew,          setShowNew]           = useState(false)
-  const [editing,          setEditing]           = useState(null)
-  const [showAssign,       setShowAssign]        = useState(false)
-  const [editingAssignment,setEditingAssignment] = useState(null)
-  const [search,           setSearch]            = useState('')
-  const [filterProg,       setFilterProg]        = useState('')
+  const [tab,               setTab]               = useState('subjects')
+  const [showNew,           setShowNew]            = useState(false)
+  const [editing,           setEditing]            = useState(null)
+  const [showAssign,        setShowAssign]         = useState(false)
+  const [editingAssignment, setEditingAssignment]  = useState(null)
+  const [search,            setSearch]             = useState('')
+  const [filterProg,        setFilterProg]         = useState('')
   const qc = useQueryClient()
 
   const { data: progsData }     = useQuery({ queryKey: ['programmes'], queryFn: getProgrammes })
@@ -452,7 +473,7 @@ export default function Subjects() {
     queryFn:  getAssignments,
   })
 
-  const programmes  = progsData?.data?.results  || progsData?.data  || []
+  const programmes  = progsData?.data?.results    || progsData?.data    || []
   const subjects    = subjectsData?.data?.results || subjectsData?.data || []
   const assignments = assignData?.data?.results   || assignData?.data   || []
 
@@ -468,15 +489,25 @@ export default function Subjects() {
     a.class_label?.toLowerCase().includes(search.toLowerCase())
   )
 
+  // ── Pagination ──
+  const subjPag   = usePagination(filteredSubjects,   30)
+  const assignPag = usePagination(filteredAssignments, 30)
+
   const deleteSubject = useMutation({
     mutationFn: (id) => api.delete(`/academic/subjects/${id}/`),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['subjects'] }); toast.success('Subject deleted.') },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['subjects'] })
+      toast.success('Subject deleted.')
+    },
     onError: () => toast.error('Cannot delete — subject has assignments. Remove assignments first.'),
   })
 
   const removeAssignment = useMutation({
     mutationFn: (id) => api.delete(`/academic/subject-assignments/${id}/`),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['subject-assignments'] }); toast.success('Assignment removed.') },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['subject-assignments'] })
+      toast.success('Assignment removed.')
+    },
     onError: () => toast.error('Remove failed.'),
   })
 
@@ -564,7 +595,7 @@ export default function Subjects() {
                 </tr>
               </thead>
               <tbody>
-                {filteredSubjects.map(s => (
+                {subjPag.paginated.map(s => (
                   <tr key={s.id}>
                     <td>
                       <div className="font-semibold text-navy">{s.name}</div>
@@ -597,9 +628,7 @@ export default function Subjects() {
                                 {p.code}
                               </span>
                             ))
-                          : <span className="text-xs text-amber-500 flex items-center gap-1">
-                              No programme linked
-                            </span>
+                          : <span className="text-xs text-amber-500">No programme linked</span>
                         }
                       </div>
                     </td>
@@ -623,10 +652,9 @@ export default function Subjects() {
                     </td>
                   </tr>
                 ))}
-
                 {filteredSubjects.length === 0 && (
                   <tr>
-                    <td colSpan={5} className="text-center py-14">
+                    <td colSpan={7} className="text-center py-14">
                       <BookMarked size={32} className="mx-auto text-slate-200 mb-3" />
                       <div className="font-semibold text-slate-400">No subjects found</div>
                       {!search && !filterProg && (
@@ -640,6 +668,12 @@ export default function Subjects() {
               </tbody>
             </table>
           )}
+          <div className="px-4">
+            <Pagination
+              page={subjPag.page} pageCount={subjPag.pageCount}
+              onPage={subjPag.setPage} total={filteredSubjects.length} pageSize={30}
+            />
+          </div>
         </div>
       )}
 
@@ -662,14 +696,13 @@ export default function Subjects() {
                 </tr>
               </thead>
               <tbody>
-                {filteredAssignments.map(a => (
+                {assignPag.paginated.map(a => (
                   <tr key={a.id}>
                     <td>
                       <div className="font-semibold text-navy">{a.subject_name}</div>
                       {a.subject_code && <div className="text-xs text-slate-400">{a.subject_code}</div>}
                     </td>
                     <td>
-                      {/* Extract programme from class label e.g. "SOD L3 A" → "SOD" */}
                       <span className="badge badge-slate text-xs">
                         {a.class_label?.split(' ')[0] || '—'}
                       </span>
@@ -692,8 +725,7 @@ export default function Subjects() {
                     </td>
                     <td>
                       <div className="flex items-center gap-1.5">
-                        <button
-                          onClick={() => setEditingAssignment(a)}
+                        <button onClick={() => setEditingAssignment(a)}
                           className="btn-secondary btn-sm flex items-center gap-1">
                           <Edit2 size={12} /> Edit
                         </button>
@@ -706,10 +738,9 @@ export default function Subjects() {
                     </td>
                   </tr>
                 ))}
-
                 {filteredAssignments.length === 0 && (
                   <tr>
-                    <td colSpan={6} className="text-center py-14">
+                    <td colSpan={7} className="text-center py-14">
                       <UserCheck size={32} className="mx-auto text-slate-200 mb-3" />
                       <div className="font-semibold text-slate-400">No subject assignments yet</div>
                       {!search && (
@@ -723,6 +754,12 @@ export default function Subjects() {
               </tbody>
             </table>
           )}
+          <div className="px-4">
+            <Pagination
+              page={assignPag.page} pageCount={assignPag.pageCount}
+              onPage={assignPag.setPage} total={filteredAssignments.length} pageSize={30}
+            />
+          </div>
         </div>
       )}
 

@@ -6,6 +6,7 @@ import {
 } from 'lucide-react'
 import api from '@/api/client'
 import clsx from 'clsx'
+import Pagination, { usePagination } from '@/components/ui/Pagination'
 
 const STATUS_CONFIG = {
   sent:      { label: 'Sent',      badge: 'badge-blue',  icon: Send },
@@ -93,6 +94,8 @@ export default function SmsHistory() {
     l.phone_number?.includes(search)
   )
 
+  const { page, setPage, pageCount, paginated } = usePagination(filtered, 30)
+
   // Summary counts
   const counts = Object.keys(STATUS_CONFIG).reduce((acc, s) => ({
     ...acc, [s]: logs.filter(l => l.status === s).length,
@@ -175,7 +178,7 @@ export default function SmsHistory() {
               </tr>
             </thead>
             <tbody>
-              {filtered.map(log => {
+              {paginated.map(log => {
                 const cfg = STATUS_CONFIG[log.status] ?? { label: log.status, badge: 'badge-slate', icon: AlertCircle }
                 return (
                   <tr key={log.id}>
@@ -218,6 +221,9 @@ export default function SmsHistory() {
             </tbody>
           </table>
         )}
+        <div className="px-4">
+          <Pagination page={page} pageCount={pageCount} onPage={setPage} total={filtered.length} pageSize={30} />
+        </div>
       </div>
 
       {viewing && <MessageModal log={viewing} onClose={() => setViewing(null)} />}

@@ -8,6 +8,7 @@ import {
 } from 'lucide-react'
 import api from '@/api/client'
 import { getTeachers, updateTeacher, getNextEmployeeNumber } from '@/api/academic'
+import Pagination, { usePagination } from '@/components/ui/Pagination'
 
 // ── Add Teacher Modal — single form, one atomic API call ────────
 function AddTeacherModal({ onClose }) {
@@ -311,6 +312,7 @@ export default function Teachers() {
     t.specialisation?.toLowerCase().includes(search.toLowerCase())
   )
 
+  const { page, setPage, pageCount, paginated } = usePagination(filtered, 25)
   const active = teachers.filter(t => t.is_active !== false).length
 
   return (
@@ -381,7 +383,7 @@ export default function Teachers() {
               </tr>
             </thead>
             <tbody>
-              {filtered.map(t => (
+              {paginated.map(t => (
                 <tr key={t.id}>
                   <td>
                     <div className="flex items-center gap-2.5">
@@ -448,6 +450,9 @@ export default function Teachers() {
             </tbody>
           </table>
         )}
+        <div className="px-4">
+          <Pagination page={page} pageCount={pageCount} onPage={setPage} total={filtered.length} pageSize={25} />
+        </div>
       </div>
 
       {showAdd && <AddTeacherModal onClose={() => setShowAdd(false)} />}

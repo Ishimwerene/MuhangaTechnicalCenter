@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 import { getYears, createYear, closeYear, copyClasses } from '@/api/academic'
 import clsx from 'clsx'
+import Pagination, { usePagination } from '@/components/ui/Pagination'
 
 // ── Create Year Modal ─────────────────────────────────────────
 function CreateYearModal({ onClose }) {
@@ -226,8 +227,9 @@ export default function AcademicYears() {
   const { data, isLoading } = useQuery({ queryKey: ['years'], queryFn: getYears })
   const years = data?.data?.results || data?.data || []
 
-  const openYear   = years.find(y => y.status === 'open')
+  const openYear    = years.find(y => y.status === 'open')
   const closedYears = years.filter(y => y.status === 'closed')
+  const { page, setPage, pageCount, paginated: pagedYears } = usePagination(closedYears, 15)
 
   return (
     <div className="space-y-6">
@@ -296,7 +298,7 @@ export default function AcademicYears() {
                   </tr>
                 </thead>
                 <tbody>
-                  {closedYears.map(y => (
+                  {pagedYears.map(y => (
                     <tr key={y.id}>
                       <td className="font-semibold text-navy-800">{y.label}</td>
                       <td className="text-slate-500">{y.start_date} → {y.end_date}</td>
@@ -314,6 +316,9 @@ export default function AcademicYears() {
                 </tbody>
               </table>
             )}
+            <div className="px-4">
+              <Pagination page={page} pageCount={pageCount} onPage={setPage} total={closedYears.length} pageSize={15} />
+            </div>
           </div>
         </div>
       )}

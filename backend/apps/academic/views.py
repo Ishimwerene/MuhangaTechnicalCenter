@@ -563,6 +563,7 @@ class MarkViewSet(viewsets.ModelViewSet):
 class SubjectViewSet(viewsets.ModelViewSet):
     serializer_class   = SubjectSerializer
     permission_classes = [IsAdminOrDOS]
+    pagination_class   = None   # return ALL subjects — no pagination limit
 
     def get_permissions(self):
         if self.action in ('list', 'retrieve'):
@@ -570,7 +571,7 @@ class SubjectViewSet(viewsets.ModelViewSet):
         return [IsAdminOrDOS()]
 
     def get_queryset(self):
-        qs = Subject.objects.prefetch_related('programmes').all()
+        qs = Subject.objects.prefetch_related('programmes').filter(is_active=True).order_by('name')
         programme_id = self.request.query_params.get('programme')
         if programme_id:
             qs = qs.filter(programmes__id=programme_id)
@@ -580,6 +581,7 @@ class SubjectViewSet(viewsets.ModelViewSet):
 class SubjectAssignmentViewSet(viewsets.ModelViewSet):
     serializer_class   = SubjectAssignmentSerializer
     permission_classes = [IsAdminOrDOS]
+    pagination_class   = None   # return all assignments
 
     def get_permissions(self):
         if self.action in ('list', 'retrieve'):

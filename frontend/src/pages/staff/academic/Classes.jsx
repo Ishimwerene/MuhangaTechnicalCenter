@@ -15,6 +15,7 @@ import {
   getTeacherClasses, removeAssignment,
 } from '@/api/academic'
 import clsx from 'clsx'
+import Pagination, { usePagination } from '@/components/ui/Pagination'
 
 // ═══════════════════════════════════════════════════════════════
 // ADD PROGRAMME MODAL
@@ -307,6 +308,7 @@ function ProgrammesTab() {
     p.code.toLowerCase().includes(search.toLowerCase()) ||
     p.name.toLowerCase().includes(search.toLowerCase()))
   const active = programmes.filter(p => p.is_active !== false).length
+  const { page, setPage, pageCount, paginated } = usePagination(filtered, 20)
 
   return (
     <div className="space-y-5">
@@ -354,7 +356,7 @@ function ProgrammesTab() {
               </tr>
             </thead>
             <tbody>
-              {filtered.map(p => (
+              {paginated.map(p => (
                 <tr key={p.id}>
                   <td>
                     <span className="flex items-center gap-1.5">
@@ -412,6 +414,9 @@ function ProgrammesTab() {
             </tbody>
           </table>
         )}
+        <div className="px-4">
+          <Pagination page={page} pageCount={pageCount} onPage={setPage} total={filtered.length} pageSize={20} />
+        </div>
       </div>
 
       {showAdd  && <AddProgrammeModal    onClose={() => setShowAdd(false)} />}
@@ -704,6 +709,8 @@ function ClassesTab() {
     return matchProg && matchSearch
   })
 
+  const { page: cPage, setPage: setCPage, pageCount: cPageCount, paginated: pagedClasses } = usePagination(filtered, 20)
+
   const totalStudents = classes.reduce((sum, c) => sum + (c.student_count || 0), 0)
 
   return (
@@ -767,7 +774,7 @@ function ClassesTab() {
               </tr>
             </thead>
             <tbody>
-              {filtered.map(c => {
+              {pagedClasses.map(c => {
                 const classTeachers = getClassTeachers(c.id)
                 return (
                   <>
@@ -851,6 +858,9 @@ function ClassesTab() {
             </tbody>
           </table>
         )}
+        <div className="px-4">
+          <Pagination page={cPage} pageCount={cPageCount} onPage={setCPage} total={filtered.length} pageSize={20} />
+        </div>
       </div>
 
       {showNew   && <NewClassModal      onClose={() => setShowNew(false)} />}

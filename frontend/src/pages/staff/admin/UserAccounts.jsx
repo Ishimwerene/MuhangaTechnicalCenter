@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 import api from '@/api/client'
 import clsx from 'clsx'
+import Pagination, { usePagination } from '@/components/ui/Pagination'
 
 const ROLES = [
   { value: 'system_admin', label: 'System Admin',   color: 'badge-red' },
@@ -227,6 +228,8 @@ export default function UserAccounts() {
     return matchRole && matchSearch
   })
 
+  const { page, setPage, pageCount, paginated } = usePagination(filtered, 25)
+
   const roleCounts = ROLES.reduce((acc, r) => ({
     ...acc,
     [r.value]: users.filter(u => u.role === r.value).length,
@@ -294,7 +297,7 @@ export default function UserAccounts() {
               </tr>
             </thead>
             <tbody>
-              {filtered.map(u => (
+              {paginated.map(u => (
                 <tr key={u.id}>
                   <td>
                     <div className="flex items-center gap-2.5">
@@ -353,6 +356,9 @@ export default function UserAccounts() {
             </tbody>
           </table>
         )}
+        <div className="px-4">
+          <Pagination page={page} pageCount={pageCount} onPage={setPage} total={filtered.length} pageSize={25} />
+        </div>
       </div>
 
       {showNew       && <NewAccountModal onClose={() => setShowNew(false)} />}

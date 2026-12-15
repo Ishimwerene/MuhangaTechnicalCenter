@@ -10,3 +10,49 @@ SUPER USER
 
 superuser_name: MTCADMIN
 superuser_password: MTCADMIN@123
+
+
+
+
+tep 1 — Pull latest code:
+
+bash
+
+cd /var/www/mtc
+git pull origin main
+Step 2 — Run new migration (Term table + attendance fields):
+
+bash
+
+cd /var/www/mtc/backend
+source venv/bin/activate
+python manage.py migrate --no-input
+Step 3 — Seed Term 1 for existing data:
+
+bash
+
+python seed_term1.py
+Step 4 — Build frontend:
+
+bash
+
+cd /var/www/mtc/frontend
+npm install --silent
+npm run build
+Step 5 — Restart backend:
+
+bash
+
+supervisorctl restart all
+systemctl reload nginx
+Step 6 — Verify the endpoint exists:
+
+bash
+
+cd /var/www/mtc/backend
+source venv/bin/activate
+python -c "
+from apps.academic.views import SubjectMarkRecordViewSet
+actions = [a for a in dir(SubjectMarkRecordViewSet) if 'save' in a or 'submit' in a]
+print('OK:', actions)
+"
