@@ -491,35 +491,39 @@ class SubjectMarkRecord(models.Model):
 
     def compute_total(self):
         """
-        Compute term average on /100 (total_on_100).
+        Compute raw total and normalised score on /100.
 
-        Components:
-          - Formative (CAT): cat_mark / cat_max * 100
-          - Integrated: integrated_mark / integrated_max * 100  (if applicable)
-          - Comprehensive (Exam): exam_mark / exam_max * 100
-
-        Term average = sum of normalised components / number of components entered.
-        raw total_mark = sum of raw marks entered.
-        total_on_100   = average of normalised component scores (each /100).
+        Rules:
+        - Absent attendance = 0 score for that component (not the entered mark)
+        - Each component normalised independently then averaged
         """
-        scores   = []  # normalised 0-100 scores per component
-        raw_sum  = 0.0
+        scores  = []
+        raw_sum = 0.0
 
         cat_max  = float(self.cat_max  or 100)
         exam_max = float(self.exam_max or 100)
 
-        if self.cat_mark is not None:
+        # CAT component
+        if self.cat_attendance == 'absent':
+            # Absent = 0 — counts as a completed component with score 0
+            scores.append(0.0)
+            # raw_sum stays 0 for this component
+        elif self.cat_mark is not None:
             cat = float(self.cat_mark)
             raw_sum += cat
             scores.append(round(cat / cat_max * 100, 2) if cat_max > 0 else 0)
 
+        # Integrated component (optional)
         if self.integrated_mark is not None and self.integrated_max:
             integ = float(self.integrated_mark)
             imax  = float(self.integrated_max)
             raw_sum += integ
             scores.append(round(integ / imax * 100, 2) if imax > 0 else 0)
 
-        if self.exam_mark is not None:
+        # Exam component
+        if self.exam_attendance == 'absent':
+            scores.append(0.0)
+        elif self.exam_mark is not None:
             exam = float(self.exam_mark)
             raw_sum += exam
             scores.append(round(exam / exam_max * 100, 2) if exam_max > 0 else 0)

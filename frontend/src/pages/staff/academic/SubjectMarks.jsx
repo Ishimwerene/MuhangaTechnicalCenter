@@ -4,7 +4,7 @@ import toast from 'react-hot-toast'
 import {
   BookMarked, ArrowLeft, Users, AlertCircle, CheckCircle2,
   Medal, Lock, XCircle, RefreshCw, Edit2, Check, X as XIcon,
-  UserX, Send, ClipboardCheck, ChevronDown, ChevronUp,
+  UserX, Send, ClipboardCheck, ChevronDown, ChevronUp, Search,
 } from 'lucide-react'
 import api from '@/api/client'
 import clsx from 'clsx'
@@ -169,6 +169,7 @@ function InlineMarkCell({ student, record, markType, subjectMax, assignmentId, o
 // ── Main marks view ────────────────────────────────────────────
 function SubjectMarksView({ assignment, onBack }) {
   const [activeTab, setActiveTab] = useState('cat')
+  const [search,    setSearch]    = useState('')
 
   const subjectMax = assignment.cat_max || 100
 
@@ -196,6 +197,14 @@ function SubjectMarksView({ assignment, onBack }) {
     full_name:      e.student_name,
   }))
   const recordMap = Object.fromEntries(records.map(r => [r.student, r]))
+
+  // Filtered students by search
+  const filteredStudents = search.trim()
+    ? students.filter(s =>
+        s.full_name?.toLowerCase().includes(search.toLowerCase()) ||
+        s.student_number?.toLowerCase().includes(search.toLowerCase())
+      )
+    : students
 
   const anyRecord = records[0]
 
@@ -273,25 +282,45 @@ function SubjectMarksView({ assignment, onBack }) {
         </span>
       </div>
 
-      {/* Progress bar */}
-      <div className="card-tight flex items-center gap-6 flex-wrap">
-        {[
-          { label: 'CAT done',  value: catDone,  total, color: 'bg-amber-400' },
-          { label: 'Exam done', value: examDone, total, color: 'bg-teal-500'  },
-        ].map(s => (
-          <div key={s.label} className="flex-1 min-w-48">
-            <div className="flex justify-between text-xs text-slate-500 mb-1">
-              <span className="font-semibold">{s.label}</span>
-              <span>{s.value}/{s.total}</span>
+      {/* Search + Progress */}
+      <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center">
+        {/* Search box */}
+        <div className="relative w-full sm:max-w-xs">
+          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+          <input
+            className="input pl-9 py-1.5 text-sm w-full"
+            placeholder="Search by name or student number…"
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+          />
+          {search && (
+            <button
+              onClick={() => setSearch('')}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+              <XIcon size={13} />
+            </button>
+          )}
+        </div>
+        {/* Progress bars */}
+        <div className="card-tight flex items-center gap-6 flex-1 flex-wrap">
+          {[
+            { label: 'CAT done',  value: catDone,  total, color: 'bg-amber-400' },
+            { label: 'Exam done', value: examDone, total, color: 'bg-teal-500'  },
+          ].map(s => (
+            <div key={s.label} className="flex-1 min-w-36">
+              <div className="flex justify-between text-xs text-slate-500 mb-1">
+                <span className="font-semibold">{s.label}</span>
+                <span>{s.value}/{s.total}</span>
+              </div>
+              <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
+                <div
+                  className={`h-full ${s.color} rounded-full transition-all`}
+                  style={{ width: s.total > 0 ? `${Math.round(s.value / s.total * 100)}%` : '0%' }}
+                />
+              </div>
             </div>
-            <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
-              <div
-                className={`h-full ${s.color} rounded-full transition-all`}
-                style={{ width: s.total > 0 ? `${Math.round(s.value / s.total * 100)}%` : '0%' }}
-              />
-            </div>
-          </div>
-        ))}
+          ))}
+        </div>
       </div>
 
       {/* Tabs */}
@@ -331,7 +360,7 @@ function SubjectMarksView({ assignment, onBack }) {
               </tr>
             </thead>
             <tbody>
-              {students.map((s, idx) => {
+              {filteredStudents.map((s, idx) => {
                 const rec = recordMap[s.student_id]
                 return (
                   <tr key={s.student_id} className={clsx(rec?.cat_attendance === 'absent' && 'bg-red-50/40')}>
@@ -394,7 +423,7 @@ function SubjectMarksView({ assignment, onBack }) {
               </tr>
             </thead>
             <tbody>
-              {students.map((s, idx) => {
+              {filteredStudents.map((s, idx) => {
                 const rec      = recordMap[s.student_id]
                 const catDone  = rec?.cat_attendance === 'absent' || rec?.cat_mark != null
                 const examLock = isExamLocked(rec)
@@ -482,7 +511,7 @@ function SubjectMarksView({ assignment, onBack }) {
               </tr>
             </thead>
             <tbody>
-              {[...students]
+              {[...filteredStudents]
                 .sort((a, b) => {
                   const ra = recordMap[a.student_id]
                   const rb = recordMap[b.student_id]
