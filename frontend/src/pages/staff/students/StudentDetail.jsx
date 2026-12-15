@@ -215,13 +215,17 @@ function GuardianModal({ student, guardian, onClose }) {
   )
 }
 
-// ── Enrol in Class Modal ────────────────────────────────────────
-function EnrolModal({ student, onClose }) {
+// ── Enrol / Transfer Modal ─────────────────────────────────────
+function EnrolModal({ student, activeEnrolments, onClose }) {
   const qc = useQueryClient()
   const [selectedYear, setSelectedYear] = useState('')
+  const [mode, setMode] = useState(activeEnrolments.length > 0 ? 'transfer' : 'enrol')
 
-  const { register, handleSubmit, formState: { errors } } = useForm({
-    defaultValues: { enrolment_date: new Date().toISOString().split('T')[0] },
+  const { register, handleSubmit, formState: { errors }, watch } = useForm({
+    defaultValues: {
+      enrolment_date: new Date().toISOString().split('T')[0],
+      from_enrolment_id: activeEnrolments[0]?.id ? String(activeEnrolments[0].id) : '',
+    },
   })
 
   const { data: yearsData } = useQuery({ queryKey: ['years'], queryFn: getYears })
@@ -232,22 +236,50 @@ function EnrolModal({ student, onClose }) {
     queryFn:  () => getClasses(selectedYear || years[0]?.id),
     enabled:  !!(selectedYear || years[0]),
   })
-  const classes = classesData?.data?.results || classesData?.data || []
+  const allClasses = classesData?.data?.results || classesData?.data || []
+  // Hide classes the student is already actively enrolled in
+  const activeClassIds = new Set(activeEnrolments.map(e => e.class_id || e.id))
+  const classes = allClasses.filter(c => !activeEnrolments.some(e => e.class_label === c.label && e.status === 'active'))
 
-  const mutation = useMutation({
-    mutationFn: (data) => enrolStudent({
+  // Transfer mutation
+  const transferMutation = useMutation({
+    mutationFn: (data) => api.post('/academic/enrolments/transfer/', {
+      student_id:        student.id,
+      from_enrolment_id: parseInt(data.from_enrolment_id),
+      to_class_id:       parseInt(data.to_class_id),
+      enrolment_date:    data.enrolment_date,
+    }),
+    onSuccess: (res) => {
+      qc.invalidateQueries({ queryKey: ['student-enrolments', String(student.id)] })
+      qc.invalidateQueries({ queryKey: ['classes-with-counts'] })
+      toast.success(res.data.detail)
+      onClose()
+    },
+    onError: (err) => toast.error(err?.response?.data?.detail || 'Transfer failed.'),
+  })
+
+  // Fresh enrol mutation
+  const enrolMutation = useMutation({
+    mutationFn: (data) => api.post('/academic/enrolments/', {
       student:        student.id,
       class_def:      parseInt(data.class_def),
       enrolment_date: data.enrolment_date,
-      enrolled_by:    undefined,
     }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['student-enrolments', String(student.id)] })
+      qc.invalidateQueries({ queryKey: ['classes-with-counts'] })
       toast.success('Student enrolled successfully.')
       onClose()
     },
-    onError: (err) => toast.error(err?.response?.data?.detail || err?.response?.data?.non_field_errors?.[0] || 'Enrolment failed.'),
+    onError: (err) => toast.error(err?.response?.data?.detail || 'Enrolment failed.'),
   })
+
+  const onSubmit = (data) => {
+    if (mode === 'transfer') transferMutation.mutate(data)
+    else enrolMutation.mutate({ ...data, class_def: data.to_class_id })
+  }
+
+  const isPending = transferMutation.isPending || enrolMutation.isPending
 
   return (
     <div className="modal-overlay">
@@ -258,43 +290,102 @@ function EnrolModal({ student, onClose }) {
               <BookOpen size={16} className="text-teal-600" />
             </div>
             <div>
-              <div className="font-bold text-navy">Enrol in Class</div>
+              <div className="font-bold text-navy">
+                {mode === 'transfer' ? 'Transfer to Another Class' : 'Enrol in Class'}
+              </div>
               <div className="text-xs text-slate-400">{student.full_name}</div>
             </div>
           </div>
           <button onClick={onClose} className="text-slate-400 hover:text-slate-600"><X size={20} /></button>
         </div>
-        <form onSubmit={handleSubmit(d => mutation.mutate(d))}>
+
+        <form onSubmit={handleSubmit(onSubmit)}>
           <div className="modal-body space-y-4">
-            {years.length === 0 && (
-              <div className="alert-warn flex gap-2">
-                <AlertCircle size={14} className="flex-shrink-0 mt-0.5" />
-                <span>No open academic year. Create one first.</span>
+
+            {/* Mode toggle — only show if student has active enrolments */}
+            {activeEnrolments.length > 0 && (
+              <div className="flex border border-slate-200 rounded-lg overflow-hidden">
+                <button type="button"
+                  onClick={() => setMode('transfer')}
+                  className={clsx('flex-1 px-3 py-2 text-sm font-semibold transition-colors',
+                    mode === 'transfer' ? 'bg-navy text-white' : 'bg-white text-slate-500 hover:bg-slate-50')}>
+                  Transfer Class
+                </button>
+                <button type="button"
+                  onClick={() => setMode('enrol')}
+                  className={clsx('flex-1 px-3 py-2 text-sm font-semibold transition-colors',
+                    mode === 'enrol' ? 'bg-navy text-white' : 'bg-white text-slate-500 hover:bg-slate-50')}>
+                  Add Enrolment
+                </button>
               </div>
             )}
+
+            {/* Transfer: pick FROM enrolment */}
+            {mode === 'transfer' && activeEnrolments.length > 0 && (
+              <div>
+                <label className="field-label">Withdraw From *</label>
+                <select className="input" {...register('from_enrolment_id', { required: true })}>
+                  {activeEnrolments.map(e => (
+                    <option key={e.id} value={e.id}>{e.class_label} (active)</option>
+                  ))}
+                </select>
+                <p className="text-xs text-slate-400 mt-1">
+                  This enrolment will be withdrawn when the transfer is confirmed.
+                </p>
+              </div>
+            )}
+
+            {/* Year filter */}
+            {years.length > 1 && (
+              <div>
+                <label className="field-label">Academic Year</label>
+                <select className="input" value={selectedYear} onChange={e => setSelectedYear(e.target.value)}>
+                  {years.map(y => <option key={y.id} value={y.id}>{y.label}</option>)}
+                </select>
+              </div>
+            )}
+
+            {/* Target class */}
             <div>
-              <label className="field-label">Academic Year</label>
-              <select className="input" value={selectedYear} onChange={e => setSelectedYear(e.target.value)}>
-                {years.map(y => <option key={y.id} value={y.id}>{y.label}</option>)}
-              </select>
-            </div>
-            <div>
-              <label className="field-label">Class *</label>
-              <select className={`input ${errors.class_def ? 'input-error' : ''}`}
-                {...register('class_def', { required: 'Select a class' })}>
+              <label className="field-label">
+                {mode === 'transfer' ? 'Transfer To *' : 'Class *'}
+              </label>
+              <select className={`input ${errors.to_class_id ? 'input-error' : ''}`}
+                {...register('to_class_id', { required: 'Select a class' })}>
                 <option value="">— Select class —</option>
-                {classes.map(c => <option key={c.id} value={c.id}>{c.label} ({c.student_count ?? 0} students)</option>)}
+                {classes.map(c => (
+                  <option key={c.id} value={c.id}>{c.label} ({c.student_count ?? 0} students)</option>
+                ))}
               </select>
-              {errors.class_def && <p className="text-red-500 text-xs mt-1">{errors.class_def.message}</p>}
+              {errors.to_class_id && <p className="text-red-500 text-xs mt-1">{errors.to_class_id.message}</p>}
+              {classes.length === 0 && years.length > 0 && (
+                <p className="text-xs text-amber-600 mt-1">No available classes found.</p>
+              )}
             </div>
+
             <div>
-              <label className="field-label">Enrolment Date</label>
+              <label className="field-label">
+                {mode === 'transfer' ? 'Transfer Date' : 'Enrolment Date'}
+              </label>
               <input type="date" className="input" {...register('enrolment_date')} />
             </div>
+
+            {mode === 'transfer' && (
+              <div className="alert-warn flex gap-2">
+                <AlertCircle size={14} className="flex-shrink-0 mt-0.5" />
+                <span className="text-sm">
+                  The student will be <strong>withdrawn</strong> from their current class and
+                  <strong> enrolled</strong> in the new one in one step.
+                </span>
+              </div>
+            )}
           </div>
+
           <div className="modal-footer">
-            <button type="submit" disabled={mutation.isPending || years.length === 0} className="btn-primary">
-              {mutation.isPending ? 'Enrolling…' : 'Enrol Student'}
+            <button type="submit" disabled={isPending || years.length === 0} className="btn-primary">
+              {isPending
+                ? (mode === 'transfer' ? 'Transferring…' : 'Enrolling…')
+                : (mode === 'transfer' ? 'Confirm Transfer' : 'Enrol Student')}
             </button>
             <button type="button" onClick={onClose} className="btn-secondary">Cancel</button>
           </div>
@@ -332,6 +423,7 @@ export default function StudentDetail() {
 
   const s          = data?.data
   const enrolments = enrolData?.data?.results || enrolData?.data || []
+  const activeEnrolments = enrolments.filter(e => e.status === 'active')
 
   if (isLoading) return (
     <div className="max-w-4xl animate-pulse space-y-4">
@@ -429,7 +521,7 @@ export default function StudentDetail() {
           <div className="flex items-center justify-between mb-4">
             <h2 className="font-bold text-navy flex items-center gap-2"><BookOpen size={16} className="text-teal-500" /> Class Enrolments</h2>
             <button onClick={() => setEnrollModal(true)} className="btn-primary btn-sm flex items-center gap-1">
-              <Plus size={13} /> Enrol in Class
+              <Plus size={13} /> {activeEnrolments.length > 0 ? 'Transfer / Add Class' : 'Enrol in Class'}
             </button>
           </div>
 
@@ -487,7 +579,7 @@ export default function StudentDetail() {
       {editProfile  && <EditProfileModal student={s} onClose={() => setEditProfile(false)} />}
       {addGuardian  && <GuardianModal student={s} onClose={() => setAddGuardian(false)} />}
       {editGuardian && <GuardianModal student={s} guardian={editGuardian} onClose={() => setEditGuardian(null)} />}
-      {enrollModal  && <EnrolModal student={s} onClose={() => setEnrollModal(false)} />}
+      {enrollModal  && <EnrolModal student={s} activeEnrolments={activeEnrolments} onClose={() => setEnrollModal(false)} />}
     </div>
   )
 }

@@ -476,6 +476,111 @@ class EnrolmentViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         serializer.save(enrolled_by=self.request.user)
 
+    def create(self, request, *args, **kwargs):
+        """
+        Prevent duplicate active enrolments.
+        If student already has an active enrolment in this class → error.
+        If student has an active enrolment in a DIFFERENT class → error with hint to use transfer.
+        """
+        student_id = request.data.get('student')
+        class_id   = request.data.get('class_def')
+
+        if student_id and class_id:
+            # Same class — block duplicate
+            same = Enrolment.objects.filter(
+                student_id=student_id, class_def_id=class_id, status='active'
+            ).exists()
+            if same:
+                return Response(
+                    {'detail': 'Student is already actively enrolled in this class.'},
+                    status=400,
+                )
+            # Different class — warn but allow (admin may want multiple year enrolments)
+            # We block SAME YEAR different class only
+            other = Enrolment.objects.filter(
+                student_id=student_id,
+                status='active',
+                class_def__academic_year=Enrolment.objects.filter(
+                    class_def_id=class_id
+                ).values('class_def__academic_year').first()['class_def__academic_year']
+                if Enrolment.objects.filter(class_def_id=class_id).exists() else None,
+            ).exclude(class_def_id=class_id)
+
+            if other.exists():
+                other_class = other.first().class_def.label
+                return Response({
+                    'detail': (
+                        f'Student is already actively enrolled in {other_class} '
+                        f'for this academic year. Use "Transfer to Class" to move them.'
+                    ),
+                    'has_active_enrolment': True,
+                    'current_class':        other_class,
+                    'current_enrolment_id': other.first().id,
+                }, status=400)
+
+        return super().create(request, *args, **kwargs)
+
+    @action(detail=False, methods=['post'], url_path='transfer')
+    def transfer(self, request):
+        """
+        Transfer a student from one class to another atomically.
+        POST { student_id, from_enrolment_id, to_class_id, enrolment_date }
+        - Withdraws the from_enrolment
+        - Creates a new active enrolment in to_class_id
+        """
+        from django.db import transaction
+        from django.utils import timezone as tz
+
+        student_id       = request.data.get('student_id')
+        from_enrolment_id = request.data.get('from_enrolment_id')
+        to_class_id      = request.data.get('to_class_id')
+        enrolment_date   = request.data.get('enrolment_date') or tz.now().date()
+
+        if not all([student_id, from_enrolment_id, to_class_id]):
+            return Response({'detail': 'student_id, from_enrolment_id and to_class_id are required.'}, status=400)
+
+        try:
+            from_enrolment = Enrolment.objects.get(pk=from_enrolment_id, student_id=student_id)
+        except Enrolment.DoesNotExist:
+            return Response({'detail': 'Source enrolment not found.'}, status=404)
+
+        if from_enrolment.status != 'active':
+            return Response({'detail': 'Source enrolment is not active.'}, status=400)
+
+        # Check target class exists
+        from .models import ClassDefinition
+        try:
+            to_class = ClassDefinition.objects.get(pk=to_class_id)
+        except ClassDefinition.DoesNotExist:
+            return Response({'detail': 'Target class not found.'}, status=404)
+
+        # Check student not already in target class
+        already = Enrolment.objects.filter(
+            student_id=student_id, class_def_id=to_class_id, status='active'
+        ).exists()
+        if already:
+            return Response({'detail': f'Student is already enrolled in {to_class.label}.'}, status=400)
+
+        with transaction.atomic():
+            # 1. Withdraw from old class
+            from_enrolment.status = 'withdrawn'
+            from_enrolment.save(update_fields=['status'])
+
+            # 2. Enrol in new class
+            new_enrolment = Enrolment.objects.create(
+                student_id     = student_id,
+                class_def      = to_class,
+                enrolment_date = enrolment_date,
+                status         = 'active',
+                enrolled_by    = request.user,
+            )
+
+        from .serializers import EnrolmentSerializer
+        return Response({
+            'detail':         f'Student transferred from {from_enrolment.class_def.label} to {to_class.label}.',
+            'new_enrolment':  EnrolmentSerializer(new_enrolment).data,
+        }, status=201)
+
 
 # ── Promotion ─────────────────────────────────────────────────
 class PromotionViewSet(viewsets.ReadOnlyModelViewSet):
