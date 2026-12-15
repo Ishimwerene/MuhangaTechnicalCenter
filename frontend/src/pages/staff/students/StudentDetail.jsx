@@ -6,13 +6,14 @@ import toast from 'react-hot-toast'
 import {
   ArrowLeft, Edit2, Plus, Trash2, X, User, Phone,
   BookOpen, CheckCircle2, AlertCircle, Save, UserX,
-  Hash, Calendar, GraduationCap,
+  Hash, Calendar, GraduationCap, AlertTriangle,
 } from 'lucide-react'
 import {
   getStudent, updateStudent, getYears, getClasses,
   getEnrolments, enrolStudent, createGuardian,
 } from '@/api/academic'
 import api from '@/api/client'
+import { useNavigate } from 'react-router-dom'
 import clsx from 'clsx'
 
 const STATUS_OPTIONS = ['active', 'graduated', 'transferred', 'withdrawn']
@@ -395,15 +396,134 @@ function EnrolModal({ student, activeEnrolments, onClose }) {
   )
 }
 
+// ── Delete Student Confirmation Modal ─────────────────────────
+function DeleteStudentModal({ student, onClose }) {
+  const navigate  = useNavigate()
+  const [confirm, setConfirm] = useState('')
+  const [step,    setStep]    = useState(1)   // 1 = warning, 2 = type name
+
+  const deleteMutation = useMutation({
+    mutationFn: () => api.delete(`/academic/students/${student.id}/`),
+    onSuccess: () => {
+      toast.success(`${student.full_name} has been permanently deleted.`)
+      navigate('/staff/students')
+    },
+    onError: (err) => {
+      const msg = err?.response?.data?.detail || 'Delete failed.'
+      toast.error(msg)
+      onClose()
+    },
+  })
+
+  const nameMatches = confirm.trim().toLowerCase() === student.full_name.trim().toLowerCase()
+
+  return (
+    <div className="modal-overlay">
+      <div className="modal-box max-w-md">
+        <div className="modal-header">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-lg bg-red-50 flex items-center justify-center">
+              <AlertTriangle size={18} className="text-red-600" />
+            </div>
+            <div>
+              <div className="font-bold text-red-700">Delete Student Permanently</div>
+              <div className="text-xs text-slate-400">{student.student_number}</div>
+            </div>
+          </div>
+          <button onClick={onClose} className="text-slate-400 hover:text-slate-600"><X size={20} /></button>
+        </div>
+
+        <div className="modal-body space-y-4">
+          {step === 1 ? (
+            <>
+              <div className="bg-red-50 border border-red-200 rounded-xl p-4">
+                <div className="font-semibold text-red-800 mb-2 flex items-center gap-2">
+                  <AlertTriangle size={16} /> This action cannot be undone
+                </div>
+                <p className="text-sm text-red-700">
+                  Permanently deleting <strong>{student.full_name}</strong> will remove:
+                </p>
+                <ul className="text-sm text-red-700 mt-2 space-y-1 ml-4 list-disc">
+                  <li>Their student profile and number</li>
+                  <li>All class enrolments</li>
+                  <li>All mark records and assessment history</li>
+                  <li>Guardian contact links</li>
+                </ul>
+              </div>
+              <div className="alert-warn flex gap-2">
+                <AlertCircle size={14} className="flex-shrink-0 mt-0.5" />
+                <span className="text-sm">
+                  Consider <strong>withdrawing</strong> the student from their class instead of deleting.
+                  Withdrawal keeps the academic record intact.
+                </span>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="bg-red-50 border border-red-200 rounded-xl p-4 text-center">
+                <div className="font-bold text-red-700 text-lg">{student.full_name}</div>
+                <div className="text-xs text-slate-500 mt-1">{student.student_number}</div>
+              </div>
+              <div>
+                <label className="field-label text-red-700">
+                  Type the student's full name to confirm deletion
+                </label>
+                <input
+                  className={`input font-semibold mt-1 ${nameMatches ? 'border-red-400 bg-red-50' : ''}`}
+                  placeholder={student.full_name}
+                  value={confirm}
+                  onChange={e => setConfirm(e.target.value)}
+                  autoFocus
+                />
+                {confirm.length > 0 && !nameMatches && (
+                  <p className="text-xs text-red-500 mt-1">Name does not match — check spelling and case.</p>
+                )}
+                {nameMatches && (
+                  <p className="text-xs text-emerald-600 mt-1 flex items-center gap-1">
+                    <CheckCircle2 size={11} /> Name confirmed.
+                  </p>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+
+        <div className="modal-footer">
+          {step === 1 ? (
+            <>
+              <button onClick={() => setStep(2)} className="btn-danger flex items-center gap-2">
+                <Trash2 size={15} /> Continue to Delete
+              </button>
+              <button onClick={onClose} className="btn-secondary">Cancel — Keep Student</button>
+            </>
+          ) : (
+            <>
+              <button
+                onClick={() => deleteMutation.mutate()}
+                disabled={!nameMatches || deleteMutation.isPending}
+                className="btn-danger flex items-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed">
+                <Trash2 size={15} />
+                {deleteMutation.isPending ? 'Deleting…' : 'Permanently Delete'}
+              </button>
+              <button onClick={() => setStep(1)} className="btn-secondary">Back</button>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 // ── Main page ───────────────────────────────────────────────────
 export default function StudentDetail() {
   const { id } = useParams()
   const qc     = useQueryClient()
 
   const [editProfile,   setEditProfile]   = useState(false)
-  const [editGuardian,  setEditGuardian]  = useState(null)   // guardian object or null
+  const [editGuardian,  setEditGuardian]  = useState(null)
   const [addGuardian,   setAddGuardian]   = useState(false)
   const [enrollModal,   setEnrollModal]   = useState(false)
+  const [deleteModal,   setDeleteModal]   = useState(false)
 
   const { data, isLoading } = useQuery({
     queryKey: ['student', id],
@@ -447,9 +567,16 @@ export default function StudentDetail() {
             <p className="text-xs text-slate-400 font-mono mt-0.5">{s.student_number}</p>
           </div>
         </div>
-        <button onClick={() => setEditProfile(true)} className="btn-secondary flex items-center gap-2">
-          <Edit2 size={14} /> Edit Profile
-        </button>
+        <div className="flex gap-2">
+          <button onClick={() => setEditProfile(true)} className="btn-secondary flex items-center gap-2">
+            <Edit2 size={14} /> Edit Profile
+          </button>
+          <button
+            onClick={() => setDeleteModal(true)}
+            className="btn-secondary flex items-center gap-2 text-red-500 border-red-200 hover:bg-red-50">
+            <Trash2 size={14} /> Delete Student
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
@@ -580,6 +707,7 @@ export default function StudentDetail() {
       {addGuardian  && <GuardianModal student={s} onClose={() => setAddGuardian(false)} />}
       {editGuardian && <GuardianModal student={s} guardian={editGuardian} onClose={() => setEditGuardian(null)} />}
       {enrollModal  && <EnrolModal student={s} activeEnrolments={activeEnrolments} onClose={() => setEnrollModal(false)} />}
+      {deleteModal  && <DeleteStudentModal student={s} onClose={() => setDeleteModal(false)} />}
     </div>
   )
 }
