@@ -303,6 +303,50 @@ class StudentViewSet(viewsets.ModelViewSet):
         """Preview the next auto-generated student number without saving."""
         return Response({'student_number': generate_student_number()})
 
+    def destroy(self, request, *args, **kwargs):
+        """
+        Permanently delete a student and ALL their related records:
+        enrolments, mark records, marks, SMS logs, promotion log entries.
+        Requires admin/DOS permission (enforced by permission_classes).
+        """
+        from django.db import transaction
+        from apps.sms.models import SMSLog
+
+        student = self.get_object()
+
+        with transaction.atomic():
+            # Delete in dependency order (children before parents)
+            # 1. SMS logs
+            SMSLog.objects.filter(student=student).delete()
+
+            # 2. Mark records (SubjectMarkRecord)
+            from .models import SubjectMarkRecord
+            SubjectMarkRecord.objects.filter(student=student).delete()
+
+            # 3. Assessment marks (Mark)
+            from .models import Mark
+            Mark.objects.filter(student=student).delete()
+
+            # 4. Promotion log entries
+            from .models import PromotionLogEntry
+            PromotionLogEntry.objects.filter(student=student).delete()
+
+            # 5. Enrolments
+            from .models import Enrolment
+            Enrolment.objects.filter(student=student).delete()
+
+            # 6. Guardian links (StudentGuardian) — orphaned guardians are kept
+            from .models import StudentGuardian
+            StudentGuardian.objects.filter(student=student).delete()
+
+            # 7. Finally delete the student
+            student.delete()
+
+        return Response(
+            {'detail': f'Student {student.full_name} ({student.student_number}) permanently deleted.'},
+            status=status.HTTP_204_NO_CONTENT,
+        )
+
     @action(detail=False, methods=['post'], url_path='register')
     def register(self, request):
         """
