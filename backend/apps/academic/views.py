@@ -35,6 +35,7 @@ class AcademicYearViewSet(viewsets.ModelViewSet):
     queryset           = AcademicYear.objects.all()
     serializer_class   = AcademicYearSerializer
     permission_classes = [IsAdminOrDOS]
+    pagination_class   = None   # return all — frontend paginates
 
     def get_permissions(self):
         if self.action in ('list', 'retrieve'):
@@ -101,6 +102,7 @@ class ProgrammeViewSet(viewsets.ModelViewSet):
     queryset           = Programme.objects.prefetch_related('levels__level').all()
     serializer_class   = ProgrammeSerializer
     permission_classes = [IsAdminOrDOS]
+    pagination_class   = None   # return all — frontend paginates
 
 
 # ── Programme Level ───────────────────────────────────────────
@@ -112,6 +114,7 @@ class ProgrammeLevelViewSet(viewsets.ModelViewSet):
     GET    /api/academic/programme-levels/?programme={id} → list levels for a programme
     """
     permission_classes = [IsAdminOrDOS]
+    pagination_class   = None   # return all — frontend paginates
 
     def get_queryset(self):
         from .models import ProgrammeLevel
@@ -446,11 +449,13 @@ class ParentGuardianViewSet(viewsets.ModelViewSet):
     queryset           = ParentGuardian.objects.all()
     serializer_class   = ParentGuardianSerializer
     permission_classes = [IsAdminOrDOS]
+    pagination_class   = None   # return all — frontend paginates
 
 
 class StudentGuardianViewSet(viewsets.ModelViewSet):
     """Link between student and guardian — for editing primary contact etc."""
     permission_classes = [IsAdminOrDOS]
+    pagination_class   = None   # return all — frontend paginates
 
     def get_queryset(self):
         from .models import StudentGuardian
@@ -631,6 +636,7 @@ class PromotionViewSet(viewsets.ReadOnlyModelViewSet):
     queryset           = PromotionLog.objects.prefetch_related('entries__student').all()
     serializer_class   = PromotionLogSerializer
     permission_classes = [IsAdminOrDOS]
+    pagination_class   = None   # return all — frontend paginates
 
     @action(detail=False, methods=['post'], url_path='run')
     def run_promotion(self, request):
@@ -645,6 +651,7 @@ class PromotionViewSet(viewsets.ReadOnlyModelViewSet):
 class AssessmentViewSet(viewsets.ModelViewSet):
     serializer_class   = AssessmentSerializer
     permission_classes = [IsTeacherOrAbove]
+    pagination_class   = None   # return all — frontend paginates
 
     def get_queryset(self):
         user = self.request.user
@@ -680,6 +687,7 @@ class AssessmentViewSet(viewsets.ModelViewSet):
 class MarkViewSet(viewsets.ModelViewSet):
     serializer_class   = MarkSerializer
     permission_classes = [IsTeacherOrAbove]
+    pagination_class   = None   # return all — frontend paginates
 
     def get_queryset(self):
         user = self.request.user
@@ -815,6 +823,7 @@ class SubjectMarkRecordViewSet(viewsets.ModelViewSet):
     - Submitting sends marks to class teacher / admin for approval.
     """
     permission_classes = [IsTeacherOrAbove]
+    pagination_class   = None   # return ALL mark records — frontend handles display
 
     def get_serializer_class(self):
         from .serializers import SubjectMarkRecordSerializer
@@ -1395,6 +1404,7 @@ class ClassResultsViewSet(viewsets.ViewSet):
          → sends SMS to guardians of selected students
     """
     permission_classes = [IsTeacherOrAbove]
+    pagination_class   = None   # return all — frontend paginates
 
     @action(detail=False, methods=['get'], url_path='my-subjects')
     def my_subjects(self, request):
@@ -1949,6 +1959,7 @@ class TermViewSet(viewsets.ModelViewSet):
     Admin opens/closes terms. Only one term should be open at a time.
     """
     permission_classes = [IsTeacherOrAbove]
+    pagination_class   = None   # return all — frontend paginates
 
     def get_serializer_class(self):
         from .serializers import TermSerializer
@@ -2003,6 +2014,7 @@ class ReportCardViewSet(viewsets.ViewSet):
     Returns all terms with Formative, Integrated, Comprehensive marks per subject.
     """
     permission_classes = [IsTeacherOrAbove]
+    pagination_class   = None   # return all — frontend paginates
 
     @action(detail=False, methods=['get'], url_path='student')
     def student_report(self, request):
