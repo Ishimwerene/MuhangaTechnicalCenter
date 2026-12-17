@@ -1247,13 +1247,21 @@ class SubjectMarkRecordViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=['post'], url_path='approve')
     def approve_marks(self, request):
         from django.utils import timezone as tz
+        from django.db.models import Q
         assignment_id = request.data.get('assignment_id')
         if not assignment_id:
             return Response({'detail': 'assignment_id is required.'}, status=400)
 
+        # Approve ALL records that have any marks entered (any status except already approved/published).
+        # This covers cat_draft, exam_draft, cat_submitted, exam_submitted — all are approvable.
         updated = SubjectMarkRecord.objects.filter(
             subject_assignment_id=assignment_id,
-            status=SubjectMarkRecord.STATUS_EXAM_SUBMITTED,
+        ).exclude(
+            status__in=[SubjectMarkRecord.STATUS_APPROVED, SubjectMarkRecord.STATUS_PUBLISHED]
+        ).filter(
+            # Must have at least CAT or Exam mark (or be absent)
+            Q(cat_mark__isnull=False) | Q(cat_attendance='absent') |
+            Q(exam_mark__isnull=False) | Q(exam_attendance='absent')
         ).update(
             status=SubjectMarkRecord.STATUS_APPROVED,
             approved_by=request.user,
@@ -1305,7 +1313,12 @@ class SubjectMarkRecordViewSet(viewsets.ModelViewSet):
                 SubjectMarkRecord.STATUS_APPROVED,
                 SubjectMarkRecord.STATUS_PUBLISHED,
             )
-            has_submissions = records.filter(status__in=submitted_statuses).exists()
+            # Subject counts as "submitted" if it has ANY marks entered (any status)
+            from django.db.models import Q
+            has_submissions = records.filter(
+                Q(cat_mark__isnull=False) | Q(cat_attendance='absent') |
+                Q(exam_mark__isnull=False) | Q(exam_attendance='absent')
+            ).exists()
 
             result.append({
                 'assignment_id':  assignment.id,
@@ -1352,21 +1365,31 @@ class SubjectMarkRecordViewSet(viewsets.ModelViewSet):
 
         not_submitted = []
         for a in assignments:
-            if not SubjectMarkRecord.objects.filter(
+            # Subject counts as submitted if it has any records with actual marks
+            from django.db.models import Q
+            has_marks = SubjectMarkRecord.objects.filter(
                 subject_assignment=a,
-                status__in=['exam_submitted', 'approved', 'published'],
-            ).exists():
+            ).filter(
+                Q(cat_mark__isnull=False) | Q(cat_attendance='absent') |
+                Q(exam_mark__isnull=False) | Q(exam_attendance='absent')
+            ).exists()
+            if not has_marks:
                 not_submitted.append(a.subject.name)
 
         if not_submitted:
             return Response({
-                'detail': f'Cannot submit — pending subjects: {", ".join(not_submitted)}',
+                'detail': f'Cannot submit — no marks entered for: {", ".join(not_submitted)}',
                 'pending_subjects': not_submitted,
             }, status=400)
 
+        from django.db.models import Q
         updated = SubjectMarkRecord.objects.filter(
             subject_assignment__class_def_id=class_id,
-            status='exam_submitted',
+        ).exclude(
+            status__in=['approved', 'published']
+        ).filter(
+            Q(cat_mark__isnull=False) | Q(cat_attendance='absent') |
+            Q(exam_mark__isnull=False) | Q(exam_attendance='absent')
         ).update(status='approved', approved_by=request.user, approved_at=tz.now())
 
         for a in assignments:
