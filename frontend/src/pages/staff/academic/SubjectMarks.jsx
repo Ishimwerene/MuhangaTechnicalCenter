@@ -4,7 +4,7 @@ import toast from 'react-hot-toast'
 import {
   BookMarked, ArrowLeft, AlertCircle, CheckCircle2,
   Medal, RefreshCw, Edit2, Check, X as XIcon,
-  UserX, Search, Save,
+  UserX, Search, Save, SaveAll,
 } from 'lucide-react'
 import api from '@/api/client'
 import clsx from 'clsx'
@@ -12,6 +12,8 @@ import clsx from 'clsx'
 // ── API ────────────────────────────────────────────────────────
 const getMySubjects = () => api.get('/academic/class-results/my-subjects/')
 const saveAndSubmit = (d) => api.post('/academic/subject-marks/save-and-submit/', d)
+const saveCatBulk   = (d) => api.post('/academic/subject-marks/save-cat/',  d)
+const saveExamBulk  = (d) => api.post('/academic/subject-marks/save-exam/', d)
 
 // ── Helpers ────────────────────────────────────────────────────
 function ordinal(n) {
@@ -81,20 +83,13 @@ function MarkInput({ student, record, markType, subjectMax, assignmentId, onSave
     }
   }
 
-  // ── Display (not editing) ──
+  // ── Display (not editing) — show just edit icon for quick single-save ──
   if (!editing) {
     return (
       <button onClick={startEdit}
-        className="group flex items-center gap-1 hover:text-teal-600 transition-colors min-w-[80px]"
-        title={`Click to enter ${markType.toUpperCase()} mark`}>
-        {isAbsentDB ? (
-          <span className="text-red-500 text-xs font-semibold italic">Absent</span>
-        ) : dbMark != null ? (
-          <span className="font-semibold text-navy text-sm">{dbMark}</span>
-        ) : (
-          <span className="text-slate-300 text-sm">—</span>
-        )}
-        <Edit2 size={10} className="text-slate-200 group-hover:text-teal-400 ml-0.5" />
+        className="p-1 rounded hover:bg-slate-100 transition-colors text-slate-300 hover:text-teal-500"
+        title={`Quick-edit ${markType.toUpperCase()} mark for ${student.full_name}`}>
+        <Edit2 size={12} />
       </button>
     )
   }
@@ -147,10 +142,93 @@ function SavedCell({ record, markType, subjectMax }) {
 
 // ── Main marks view ────────────────────────────────────────────
 function SubjectMarksView({ assignment, onBack }) {
-  const [search,   setSearch]   = useState('')
-  const [viewMode, setViewMode] = useState('entry')  // 'entry' | 'summary'
+  const [search,    setSearch]    = useState('')
+  const [viewMode,  setViewMode]  = useState('entry')  // 'entry' | 'summary'
+
+  // ── Bulk input state — {student_id: value_string} ──
+  const [bulkCat,   setBulkCat]   = useState({})   // { student_id: '85' }
+  const [bulkExam,  setBulkExam]  = useState({})
+  const [bulkAbsCat,  setBulkAbsCat]  = useState(new Set())
+  const [bulkAbsExam, setBulkAbsExam] = useState(new Set())
+  const [savingCat,   setSavingCat]   = useState(false)
+  const [savingExam,  setSavingExam]  = useState(false)
 
   const subjectMax = assignment.cat_max || 100
+
+  // ── Save All CAT ──────────────────────────────────────────────
+  async function handleSaveAllCat(students) {
+    // Validate
+    for (const s of students) {
+      const v = bulkCat[s.student_id]
+      if (v !== '' && v != null && !bulkAbsCat.has(s.student_id)) {
+        const n = parseFloat(v)
+        if (isNaN(n) || n < 0 || n > subjectMax) {
+          toast.error(`${s.full_name}: CAT mark ${v} out of range 0–${subjectMax}`)
+          return
+        }
+      }
+    }
+    setSavingCat(true)
+    try {
+      const records = students.map(s => {
+        const isAbs = bulkAbsCat.has(s.student_id)
+        const v     = bulkCat[s.student_id]
+        const mark  = isAbs ? null : (v != null && v !== '' ? parseFloat(v) : null)
+        return {
+          student_id:     s.student_id,
+          cat_mark:       mark,
+          cat_max:        subjectMax,
+          cat_attendance: isAbs ? 'absent' : (mark != null ? 'present' : 'not_entered'),
+        }
+      })
+      const res = await saveCatBulk({ assignment_id: assignment.assignment_id, records })
+      toast.success(`CAT: ${res.data.saved} records saved.`)
+      setBulkCat({})
+      setBulkAbsCat(new Set())
+      await refetch()
+    } catch (err) {
+      toast.error(err?.response?.data?.detail || 'Save All CAT failed.')
+    } finally {
+      setSavingCat(false)
+    }
+  }
+
+  // ── Save All Exam ─────────────────────────────────────────────
+  async function handleSaveAllExam(students) {
+    for (const s of students) {
+      const v = bulkExam[s.student_id]
+      if (v !== '' && v != null && !bulkAbsExam.has(s.student_id)) {
+        const n = parseFloat(v)
+        if (isNaN(n) || n < 0 || n > subjectMax) {
+          toast.error(`${s.full_name}: Exam mark ${v} out of range 0–${subjectMax}`)
+          return
+        }
+      }
+    }
+    setSavingExam(true)
+    try {
+      const records = students.map(s => {
+        const isAbs = bulkAbsExam.has(s.student_id)
+        const v     = bulkExam[s.student_id]
+        const mark  = isAbs ? null : (v != null && v !== '' ? parseFloat(v) : null)
+        return {
+          student_id:      s.student_id,
+          exam_mark:       mark,
+          exam_max:        subjectMax,
+          exam_attendance: isAbs ? 'absent' : (mark != null ? 'present' : 'not_entered'),
+        }
+      })
+      const res = await saveExamBulk({ assignment_id: assignment.assignment_id, records })
+      toast.success(`Exam: ${res.data.saved} records saved.`)
+      setBulkExam({})
+      setBulkAbsExam(new Set())
+      await refetch()
+    } catch (err) {
+      toast.error(err?.response?.data?.detail || 'Save All Exam failed.')
+    } finally {
+      setSavingExam(false)
+    }
+  }
 
   const { data: enrolData,   isLoading: loadingEnrol }   = useQuery({
     queryKey: ['enrolments-class', assignment.class_id],
@@ -278,14 +356,51 @@ function SubjectMarksView({ assignment, onBack }) {
       {/* ══ ENTRY TABLE ══ — CAT and Exam side by side, always editable ── */}
       {viewMode === 'entry' && (
         <div className="card p-0 overflow-hidden">
+
+          {/* ── Save All buttons ── */}
+          <div className="p-3 border-b border-slate-200 bg-white flex flex-wrap items-center gap-3">
+            <div className="text-xs text-slate-500 font-semibold uppercase tracking-wide mr-2">Save All:</div>
+
+            {/* Save All CAT */}
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                onClick={() => handleSaveAllCat(students)}
+                disabled={savingCat}
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold rounded-lg transition-colors disabled:opacity-50">
+                <Save size={13} />
+                {savingCat ? 'Saving CAT…' : 'Save All CAT'}
+              </button>
+              <span className="text-xs text-slate-400">
+                — saves all CAT values typed in the amber column
+              </span>
+            </div>
+
+            <div className="w-px h-5 bg-slate-200 mx-1 hidden sm:block" />
+
+            {/* Save All Exam */}
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                onClick={() => handleSaveAllExam(students)}
+                disabled={savingExam}
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-teal-500 hover:bg-teal-600 text-white text-xs font-semibold rounded-lg transition-colors disabled:opacity-50">
+                <Save size={13} />
+                {savingExam ? 'Saving Exam…' : 'Save All Exam'}
+              </button>
+              <span className="text-xs text-slate-400">
+                — saves all Exam values typed in the teal column
+              </span>
+            </div>
+          </div>
+
           <div className="p-3 border-b border-slate-100 bg-slate-50 flex items-center justify-between gap-3 flex-wrap">
             <span className="text-xs text-slate-500">
-              Click any mark to edit. <strong>CAT</strong> and <strong>Exam</strong> can be entered independently and in any order.
-              Marks are saved instantly per student per component.
+              <strong>Option A — Save All:</strong> Fill multiple marks in the input boxes below, then click Save All above.
+              &nbsp;|&nbsp;
+              <strong>Option B — Save One:</strong> Click the ✏️ icon on any row to save a single student instantly.
             </span>
             <div className="flex items-center gap-3 text-xs text-slate-400">
-              <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-full bg-amber-400 inline-block"></span> CAT column</span>
-              <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-full bg-teal-500 inline-block"></span> Exam column</span>
+              <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-full bg-amber-400 inline-block"></span> CAT</span>
+              <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-full bg-teal-500 inline-block"></span> Exam</span>
             </div>
           </div>
 
@@ -342,26 +457,93 @@ function SubjectMarksView({ assignment, onBack }) {
                         </div>
                       </td>
 
-                      {/* CAT input */}
+                      {/* CAT input — dual mode: bulk typing or inline single save */}
                       <td className="bg-amber-50/40 border-l-2 border-amber-100">
-                        <MarkInput
-                          student={s} record={rec} markType="cat"
-                          subjectMax={subjectMax} assignmentId={assignment.assignment_id}
-                          onSaved={refetch}
-                        />
+                        <div className="flex items-center gap-1">
+                          {/* Bulk input field (for Save All) */}
+                          <input
+                            type="number" min={0} max={subjectMax} step={0.5}
+                            value={bulkAbsCat.has(s.student_id) ? '' : (bulkCat[s.student_id] ?? (rec?.cat_mark != null ? String(rec.cat_mark) : ''))}
+                            placeholder={rec?.cat_attendance === 'absent' ? 'ABS' : (rec?.cat_mark != null ? String(rec.cat_mark) : '—')}
+                            disabled={bulkAbsCat.has(s.student_id)}
+                            onChange={e => {
+                              const v = e.target.value
+                              if (v !== '' && parseFloat(v) > subjectMax) {
+                                toast.error(`Max is ${subjectMax}`, { id: 'max-err' })
+                                return
+                              }
+                              setBulkCat(p => ({ ...p, [s.student_id]: v }))
+                            }}
+                            className={clsx(
+                              'w-20 border rounded px-2 py-1 text-sm text-center font-semibold focus:outline-none focus:ring-2 focus:ring-amber-400/40 disabled:opacity-40',
+                              bulkCat[s.student_id] != null && bulkCat[s.student_id] !== ''
+                                ? 'border-amber-300 bg-amber-50 text-navy'
+                                : 'border-slate-200 bg-white text-slate-400',
+                            )}
+                          />
+                          {/* Absent toggle for bulk */}
+                          <button
+                            onClick={() => {
+                              setBulkAbsCat(p => { const s2 = new Set(p); s2.has(s.student_id) ? s2.delete(s.student_id) : s2.add(s.student_id); return s2 })
+                              setBulkCat(p => { const n = { ...p }; delete n[s.student_id]; return n })
+                            }}
+                            title="Mark absent"
+                            className={clsx('p-1 rounded text-xs transition-colors',
+                              bulkAbsCat.has(s.student_id) ? 'bg-red-100 text-red-600' : 'text-slate-300 hover:text-red-400 hover:bg-red-50')}>
+                            <UserX size={11} />
+                          </button>
+                          {/* Single save (pencil) */}
+                          <MarkInput
+                            student={s} record={rec} markType="cat"
+                            subjectMax={subjectMax} assignmentId={assignment.assignment_id}
+                            onSaved={refetch}
+                          />
+                        </div>
                       </td>
                       {/* CAT saved */}
                       <td className="bg-amber-50/40">
                         <SavedCell record={rec} markType="cat" subjectMax={subjectMax} />
                       </td>
 
-                      {/* Exam input */}
+                      {/* Exam input — dual mode */}
                       <td className="bg-teal-50/40 border-l-2 border-teal-100">
-                        <MarkInput
-                          student={s} record={rec} markType="exam"
-                          subjectMax={subjectMax} assignmentId={assignment.assignment_id}
-                          onSaved={refetch}
-                        />
+                        <div className="flex items-center gap-1">
+                          <input
+                            type="number" min={0} max={subjectMax} step={0.5}
+                            value={bulkAbsExam.has(s.student_id) ? '' : (bulkExam[s.student_id] ?? (rec?.exam_mark != null ? String(rec.exam_mark) : ''))}
+                            placeholder={rec?.exam_attendance === 'absent' ? 'ABS' : (rec?.exam_mark != null ? String(rec.exam_mark) : '—')}
+                            disabled={bulkAbsExam.has(s.student_id)}
+                            onChange={e => {
+                              const v = e.target.value
+                              if (v !== '' && parseFloat(v) > subjectMax) {
+                                toast.error(`Max is ${subjectMax}`, { id: 'max-err' })
+                                return
+                              }
+                              setBulkExam(p => ({ ...p, [s.student_id]: v }))
+                            }}
+                            className={clsx(
+                              'w-20 border rounded px-2 py-1 text-sm text-center font-semibold focus:outline-none focus:ring-2 focus:ring-teal-400/40 disabled:opacity-40',
+                              bulkExam[s.student_id] != null && bulkExam[s.student_id] !== ''
+                                ? 'border-teal-300 bg-teal-50 text-navy'
+                                : 'border-slate-200 bg-white text-slate-400',
+                            )}
+                          />
+                          <button
+                            onClick={() => {
+                              setBulkAbsExam(p => { const s2 = new Set(p); s2.has(s.student_id) ? s2.delete(s.student_id) : s2.add(s.student_id); return s2 })
+                              setBulkExam(p => { const n = { ...p }; delete n[s.student_id]; return n })
+                            }}
+                            title="Mark absent"
+                            className={clsx('p-1 rounded text-xs transition-colors',
+                              bulkAbsExam.has(s.student_id) ? 'bg-red-100 text-red-600' : 'text-slate-300 hover:text-red-400 hover:bg-red-50')}>
+                            <UserX size={11} />
+                          </button>
+                          <MarkInput
+                            student={s} record={rec} markType="exam"
+                            subjectMax={subjectMax} assignmentId={assignment.assignment_id}
+                            onSaved={refetch}
+                          />
+                        </div>
                       </td>
                       {/* Exam saved */}
                       <td className="bg-teal-50/40">
