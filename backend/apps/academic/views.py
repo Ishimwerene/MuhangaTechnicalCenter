@@ -902,7 +902,15 @@ class SubjectMarkRecordViewSet(viewsets.ModelViewSet):
         obj.save()
         return obj
 
-    # ── save-cat: save CAT marks (always allowed, no status gate) ─
+    # ── Helper: check if assignment is fully published ────────────
+    def _is_published(self, assignment_id):
+        """Returns True if ALL records for this assignment are published."""
+        records = SubjectMarkRecord.objects.filter(subject_assignment_id=assignment_id)
+        if not records.exists():
+            return False
+        return records.filter(status=SubjectMarkRecord.STATUS_PUBLISHED).count() == records.count()
+
+    # ── save-cat: save CAT marks (blocked if published) ─
     @action(detail=False, methods=['post'], url_path='save-cat')
     def save_cat(self, request):
         from django.db import transaction
@@ -915,6 +923,9 @@ class SubjectMarkRecordViewSet(viewsets.ModelViewSet):
         assignment, err = self._get_assignment(request, assignment_id)
         if err:
             return err
+
+        if self._is_published(assignment_id):
+            return Response({'detail': 'These marks are published and locked. Ask admin to unpublish before editing.'}, status=403)
 
         subject_max = assignment.cat_max
 
@@ -981,6 +992,9 @@ class SubjectMarkRecordViewSet(viewsets.ModelViewSet):
         assignment, err = self._get_assignment(request, assignment_id)
         if err:
             return err
+
+        if self._is_published(assignment_id):
+            return Response({'detail': 'These marks are published and locked. Ask admin to unpublish before editing.'}, status=403)
 
         subject_max = assignment.cat_max
 
@@ -1053,6 +1067,9 @@ class SubjectMarkRecordViewSet(viewsets.ModelViewSet):
         assignment, err = self._get_assignment(request, assignment_id)
         if err:
             return err
+
+        if self._is_published(assignment_id):
+            return Response({'detail': 'These marks are published and locked. Ask admin to unpublish before editing.'}, status=403)
 
         subject_max = assignment.cat_max  # authoritative
 
@@ -1282,7 +1299,22 @@ class SubjectMarkRecordViewSet(viewsets.ModelViewSet):
             subject_assignment_id=assignment_id,
             status=SubjectMarkRecord.STATUS_APPROVED,
         ).update(status=SubjectMarkRecord.STATUS_PUBLISHED)
-        return Response({'detail': f'{updated} records published.'})
+        return Response({'detail': f'{updated} records published.', 'published': updated})
+
+    # ── dos-unpublish ─────────────────────────────────────────────
+    @action(detail=False, methods=['post'], url_path='dos-unpublish')
+    def dos_unpublish(self, request):
+        """Admin unpublishes a subject — returns records to approved so teacher can edit."""
+        assignment_id = request.data.get('assignment_id')
+        if not assignment_id:
+            return Response({'detail': 'assignment_id is required.'}, status=400)
+        if request.user.role not in ('system_admin', 'school_admin', 'dos'):
+            return Response({'detail': 'Only DOS or Admin can unpublish.'}, status=403)
+        updated = SubjectMarkRecord.objects.filter(
+            subject_assignment_id=assignment_id,
+            status=SubjectMarkRecord.STATUS_PUBLISHED,
+        ).update(status=SubjectMarkRecord.STATUS_APPROVED)
+        return Response({'detail': f'{updated} records unpublished. Teachers can now edit.', 'unpublished': updated})
 
     # ── class-summary ────────────────────────────────────────────
     @action(detail=False, methods=['get'], url_path='class-summary')

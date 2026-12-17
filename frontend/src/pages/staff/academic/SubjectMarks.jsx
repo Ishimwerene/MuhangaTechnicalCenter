@@ -4,7 +4,7 @@ import toast from 'react-hot-toast'
 import {
   BookMarked, ArrowLeft, AlertCircle, CheckCircle2,
   Medal, RefreshCw, Edit2, Check, X as XIcon,
-  UserX, Search, Save, SaveAll,
+  UserX, Search, Save, SaveAll, Lock,
 } from 'lucide-react'
 import api from '@/api/client'
 import clsx from 'clsx'
@@ -273,6 +273,9 @@ function SubjectMarksView({ assignment, onBack }) {
         s.student_number?.toLowerCase().includes(search.toLowerCase()))
     : students
 
+  // Is this whole assignment published? (all records = published)
+  const isPublished = records.length > 0 && records.every(r => r.status === 'published')
+
   // Progress stats
   const catDone  = records.filter(r => r.cat_attendance  === 'absent' || r.cat_mark  != null).length
   const examDone = records.filter(r => r.exam_attendance === 'absent' || r.exam_mark != null).length
@@ -289,8 +292,7 @@ function SubjectMarksView({ assignment, onBack }) {
   return (
     <div className="space-y-5">
 
-      {/* ── Header ── */}
-      <div className="flex items-center justify-between flex-wrap gap-3">
+      {/* ── Header ── */}      <div className="flex items-center justify-between flex-wrap gap-3">
         <div className="flex items-center gap-3">
           <button onClick={onBack} className="btn-secondary flex items-center gap-1.5">
             <ArrowLeft size={14} /> Back
@@ -324,8 +326,21 @@ function SubjectMarksView({ assignment, onBack }) {
         </div>
       </div>
 
+      {/* ── Published lock banner ── */}
+      {isPublished && (
+        <div className="bg-amber-50 border border-amber-300 rounded-xl p-4 flex items-center gap-3">
+          <Lock size={20} className="text-amber-500 flex-shrink-0" />
+          <div>
+            <div className="font-bold text-amber-800">Subject marks are published — editing locked</div>
+            <div className="text-sm text-amber-700 mt-0.5">
+              These marks have been published by the admin. Contact the admin to unpublish if you need to make changes.
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* ── Rejected notice ── */}
-      {anyRec?.status === 'rejected' && (
+      {anyRec?.status === 'rejected' && !isPublished && (
         <div className="alert-danger flex gap-3">
           <AlertCircle size={16} className="flex-shrink-0 mt-0.5 text-red-600" />
           <div>

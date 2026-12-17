@@ -17,7 +17,7 @@ import {
   BookOpen, ChevronRight, Users, Award, Send,
   CheckSquare, Square, MessageSquare, Medal, ArrowLeft,
   AlertCircle, CheckCircle2, BookMarked, ThumbsUp, XCircle,
-  ClipboardCheck, X, ChevronDown, ChevronUp,
+  ClipboardCheck, X, ChevronDown, ChevronUp, Lock,
 } from 'lucide-react'
 import api from '@/api/client'
 import useAuthStore from '@/store/authStore'
@@ -33,7 +33,8 @@ const getMyClasses        = ()      => api.get('/academic/teacher-classes/')
 const getClassSummary     = (cid)   => api.get('/academic/subject-marks/class-summary/', { params: { class_id: cid } })
 const rejectSubjectMarks  = (d)     => api.post('/academic/subject-marks/reject/', d)
 const approveMarks        = (d)     => api.post('/academic/subject-marks/approve/', d)
-const dosPublish          = (d)     => api.post('/academic/subject-marks/dos-publish/', d)
+const dosPublish    = (d) => api.post('/academic/subject-marks/dos-publish/',   d)
+const dosUnpublish  = (d) => api.post('/academic/subject-marks/dos-unpublish/', d)
 const classTeacherSubmit  = (d)     => api.post('/academic/subject-marks/class-teacher-submit/', d)
 
 // ── Position badge ─────────────────────────────────────────────
@@ -535,6 +536,16 @@ function SubjectReviewTab({ classId, isDOS }) {
     onError:   (err) => toast.error(err?.response?.data?.detail || 'Publish failed.'),
   })
 
+  const unpublishMutation = useMutation({
+    mutationFn: (id) => dosUnpublish({ assignment_id: id }),
+    onSuccess: (res) => {
+      toast.success(res.data.detail)
+      qc.invalidateQueries({ queryKey: ['class-summary', classId] })
+      qc.invalidateQueries({ queryKey: ['class-totals', classId] })
+    },
+    onError: (err) => toast.error(err?.response?.data?.detail || 'Unpublish failed.'),
+  })
+
   const submitAllMutation = useMutation({
     mutationFn: () => classTeacherSubmit({ class_id: classId }),
     onSuccess: (res) => {
@@ -620,6 +631,7 @@ function SubjectReviewTab({ classId, isDOS }) {
         const records     = s.records || []
         const hasMarks    = records.some(r => r.cat_mark != null || r.exam_mark != null || r.cat_attendance === 'absent' || r.exam_attendance === 'absent')
         const allApproved = records.length > 0 && records.every(r => ['approved','published'].includes(r.status))
+        const allPublished = records.length > 0 && records.every(r => r.status === 'published')
         // Show Approve All whenever there are marks AND not everything is approved/published
         const needsApproval = hasMarks && !allApproved
         const isExp       = expanded === s.assignment_id
@@ -639,24 +651,38 @@ function SubjectReviewTab({ classId, isDOS }) {
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                {/* Approve All — shown whenever there are unapproved marks */}
-                {!isDOS && needsApproval && (
+                {/* Published lock — shown to everyone */}
+                {allPublished && (
+                  <span className="flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-1 rounded-lg">
+                    <CheckCircle2 size={12} /> Published
+                  </span>
+                )}
+                {/* Unpublish — admin only, when published */}
+                {isDOS && allPublished && (
+                  <button onClick={() => unpublishMutation.mutate(s.assignment_id)} disabled={unpublishMutation.isPending}
+                    className="btn-secondary btn-sm flex items-center gap-1 text-amber-600 border-amber-300 hover:bg-amber-50">
+                    <Lock size={12} /> {unpublishMutation.isPending ? '…' : 'Unpublish'}
+                  </button>
+                )}
+                {/* Publish — admin only, when approved but not yet published */}
+                {isDOS && allApproved && !allPublished && (
+                  <button onClick={() => publishMutation.mutate(s.assignment_id)} disabled={publishMutation.isPending}
+                    className="btn-primary btn-sm flex items-center gap-1">
+                    <Send size={13} /> {publishMutation.isPending ? 'Publishing…' : 'Publish'}
+                  </button>
+                )}
+                {/* Approve All — class teacher, when not published and has unapproved marks */}
+                {!isDOS && !allPublished && needsApproval && (
                   <button onClick={() => approveMutation.mutate(s.assignment_id)} disabled={approveMutation.isPending}
                     className="btn-primary btn-sm flex items-center gap-1">
                     <ThumbsUp size={13} /> {approveMutation.isPending ? 'Approving…' : 'Approve All'}
                   </button>
                 )}
-                {/* Re-approve — shown when already approved but teacher edited again */}
-                {!isDOS && allApproved && (
+                {/* Re-approve — class teacher, already approved but not published */}
+                {!isDOS && allApproved && !allPublished && (
                   <button onClick={() => approveMutation.mutate(s.assignment_id)} disabled={approveMutation.isPending}
                     className="btn-secondary btn-sm flex items-center gap-1 text-teal-600">
                     <CheckCircle2 size={13} /> {approveMutation.isPending ? '…' : 'Re-approve'}
-                  </button>
-                )}
-                {isDOS && allApproved && !records.every(r => r.status === 'published') && (
-                  <button onClick={() => publishMutation.mutate(s.assignment_id)} disabled={publishMutation.isPending}
-                    className="btn-primary btn-sm flex items-center gap-1">
-                    <Send size={13} /> {publishMutation.isPending ? 'Publishing…' : 'Publish'}
                   </button>
                 )}
                 <button onClick={() => setExpanded(isExp ? null : s.assignment_id)} className="btn-secondary btn-sm">
