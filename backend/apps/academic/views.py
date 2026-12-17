@@ -1095,7 +1095,16 @@ class SubjectMarkRecordViewSet(viewsets.ModelViewSet):
             else:
                 obj.exam_mark         = mark_val
                 obj.exam_attendance   = attendance
-                obj.status            = SubjectMarkRecord.STATUS_EXAM_SUBMITTED
+                # Promote status appropriately
+                if obj.status in (SubjectMarkRecord.STATUS_CAT_SUBMITTED,
+                                  SubjectMarkRecord.STATUS_EXAM_DRAFT,
+                                  SubjectMarkRecord.STATUS_REJECTED,
+                                  SubjectMarkRecord.STATUS_CAT_DRAFT):
+                    obj.status = SubjectMarkRecord.STATUS_EXAM_SUBMITTED
+                elif obj.status not in (SubjectMarkRecord.STATUS_EXAM_SUBMITTED,
+                                        SubjectMarkRecord.STATUS_APPROVED,
+                                        SubjectMarkRecord.STATUS_PUBLISHED):
+                    obj.status = SubjectMarkRecord.STATUS_EXAM_SUBMITTED
                 obj.exam_submitted_at = tz.now()
 
             obj.compute_total()
