@@ -294,7 +294,7 @@ class TeacherClassViewSet(viewsets.ModelViewSet):
 
 # ── Student ───────────────────────────────────────────────────
 class StudentViewSet(viewsets.ModelViewSet):
-    queryset           = Student.objects.prefetch_related('guardians__guardian').all()
+    queryset           = Student.objects.prefetch_related('guardians__guardian').order_by('full_name')
     serializer_class   = StudentSerializer
     permission_classes = [IsAdminOrDOS]
     search_fields      = ['full_name', 'student_number']
@@ -520,7 +520,7 @@ class EnrolmentViewSet(viewsets.ModelViewSet):
             qs = qs.filter(student_id=student_id)
         if status:
             qs = qs.filter(status=status)
-        return qs
+        return qs.order_by('student__full_name')
 
     def perform_create(self, serializer):
         serializer.save(enrolled_by=self.request.user)

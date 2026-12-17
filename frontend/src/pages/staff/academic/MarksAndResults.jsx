@@ -514,7 +514,6 @@ function RejectModal({ subject, onClose }) {
 // ═══════════════════════════════════════════════════════════════
 function SubjectReviewTab({ classId, isDOS }) {
   const qc = useQueryClient()
-  const [rejecting, setRejecting] = useState(null)
   const [expanded,  setExpanded]  = useState(null)
 
   const { data, isLoading } = useQuery({
@@ -641,11 +640,6 @@ function SubjectReviewTab({ classId, isDOS }) {
                     <ThumbsUp size={13} /> {approveMutation.isPending ? 'Approving…' : 'Approve All'}
                   </button>
                 )}
-                {!isDOS && records.some(r => ['cat_submitted','exam_submitted'].includes(r.status)) && (
-                  <button onClick={() => setRejecting(s)} className="btn-secondary btn-sm text-red-500 hover:bg-red-50 flex items-center gap-1">
-                    <XCircle size={13} /> Reject
-                  </button>
-                )}
                 {isDOS && allApproved && !records.every(r => r.status === 'published') && (
                   <button onClick={() => publishMutation.mutate(s.assignment_id)} disabled={publishMutation.isPending}
                     className="btn-primary btn-sm flex items-center gap-1">
@@ -703,7 +697,6 @@ function SubjectReviewTab({ classId, isDOS }) {
         )
       })}
 
-      {rejecting && <RejectModal subject={rejecting} onClose={() => setRejecting(null)} />}
     </div>
   )
 }

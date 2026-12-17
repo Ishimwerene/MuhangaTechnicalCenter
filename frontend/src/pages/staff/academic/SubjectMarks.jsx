@@ -156,11 +156,22 @@ function SubjectMarksView({ assignment, onBack }) {
   const subjectMax = assignment.cat_max || 100
 
   // ── Save All CAT ──────────────────────────────────────────────
+  // Only saves students where teacher TYPED a new value or toggled absent.
+  // Students with empty bulk input are SKIPPED — their existing marks are preserved.
   async function handleSaveAllCat(students) {
+    // Only process students with a changed value
+    const toSave = students.filter(s =>
+      bulkAbsCat.has(s.student_id) ||
+      (bulkCat[s.student_id] != null && bulkCat[s.student_id] !== '')
+    )
+    if (toSave.length === 0) {
+      toast.error('No new CAT marks to save. Type marks in the CAT column first.')
+      return
+    }
     // Validate
-    for (const s of students) {
+    for (const s of toSave) {
       const v = bulkCat[s.student_id]
-      if (v !== '' && v != null && !bulkAbsCat.has(s.student_id)) {
+      if (!bulkAbsCat.has(s.student_id) && v != null && v !== '') {
         const n = parseFloat(v)
         if (isNaN(n) || n < 0 || n > subjectMax) {
           toast.error(`${s.full_name}: CAT mark ${v} out of range 0–${subjectMax}`)
@@ -170,19 +181,19 @@ function SubjectMarksView({ assignment, onBack }) {
     }
     setSavingCat(true)
     try {
-      const records = students.map(s => {
+      const records = toSave.map(s => {
         const isAbs = bulkAbsCat.has(s.student_id)
         const v     = bulkCat[s.student_id]
-        const mark  = isAbs ? null : (v != null && v !== '' ? parseFloat(v) : null)
+        const mark  = isAbs ? null : parseFloat(v)
         return {
           student_id:     s.student_id,
           cat_mark:       mark,
           cat_max:        subjectMax,
-          cat_attendance: isAbs ? 'absent' : (mark != null ? 'present' : 'not_entered'),
+          cat_attendance: isAbs ? 'absent' : 'present',
         }
       })
       const res = await saveCatBulk({ assignment_id: assignment.assignment_id, records })
-      toast.success(`CAT: ${res.data.saved} records saved.`)
+      toast.success(`CAT: ${res.data.saved} record${res.data.saved !== 1 ? 's' : ''} saved.`)
       setBulkCat({})
       setBulkAbsCat(new Set())
       await refetch()
@@ -195,9 +206,17 @@ function SubjectMarksView({ assignment, onBack }) {
 
   // ── Save All Exam ─────────────────────────────────────────────
   async function handleSaveAllExam(students) {
-    for (const s of students) {
+    const toSave = students.filter(s =>
+      bulkAbsExam.has(s.student_id) ||
+      (bulkExam[s.student_id] != null && bulkExam[s.student_id] !== '')
+    )
+    if (toSave.length === 0) {
+      toast.error('No new Exam marks to save. Type marks in the Exam column first.')
+      return
+    }
+    for (const s of toSave) {
       const v = bulkExam[s.student_id]
-      if (v !== '' && v != null && !bulkAbsExam.has(s.student_id)) {
+      if (!bulkAbsExam.has(s.student_id) && v != null && v !== '') {
         const n = parseFloat(v)
         if (isNaN(n) || n < 0 || n > subjectMax) {
           toast.error(`${s.full_name}: Exam mark ${v} out of range 0–${subjectMax}`)
@@ -207,15 +226,15 @@ function SubjectMarksView({ assignment, onBack }) {
     }
     setSavingExam(true)
     try {
-      const records = students.map(s => {
+      const records = toSave.map(s => {
         const isAbs = bulkAbsExam.has(s.student_id)
         const v     = bulkExam[s.student_id]
-        const mark  = isAbs ? null : (v != null && v !== '' ? parseFloat(v) : null)
+        const mark  = isAbs ? null : parseFloat(v)
         return {
           student_id:      s.student_id,
           exam_mark:       mark,
           exam_max:        subjectMax,
-          exam_attendance: isAbs ? 'absent' : (mark != null ? 'present' : 'not_entered'),
+          exam_attendance: isAbs ? 'absent' : 'present',
         }
       })
       const res = await saveExamBulk({ assignment_id: assignment.assignment_id, records })
@@ -460,10 +479,10 @@ function SubjectMarksView({ assignment, onBack }) {
                       {/* CAT input — dual mode: bulk typing or inline single save */}
                       <td className="bg-amber-50/40 border-l-2 border-amber-100">
                         <div className="flex items-center gap-1">
-                          {/* Bulk input field (for Save All) */}
+                          {/* Bulk input field (for Save All) — only shows new typed value, placeholder shows saved */}
                           <input
                             type="number" min={0} max={subjectMax} step={0.5}
-                            value={bulkAbsCat.has(s.student_id) ? '' : (bulkCat[s.student_id] ?? (rec?.cat_mark != null ? String(rec.cat_mark) : ''))}
+                            value={bulkAbsCat.has(s.student_id) ? '' : (bulkCat[s.student_id] ?? '')}
                             placeholder={rec?.cat_attendance === 'absent' ? 'ABS' : (rec?.cat_mark != null ? String(rec.cat_mark) : '—')}
                             disabled={bulkAbsCat.has(s.student_id)}
                             onChange={e => {
@@ -477,7 +496,7 @@ function SubjectMarksView({ assignment, onBack }) {
                             className={clsx(
                               'w-20 border rounded px-2 py-1 text-sm text-center font-semibold focus:outline-none focus:ring-2 focus:ring-amber-400/40 disabled:opacity-40',
                               bulkCat[s.student_id] != null && bulkCat[s.student_id] !== ''
-                                ? 'border-amber-300 bg-amber-50 text-navy'
+                                ? 'border-amber-400 bg-amber-50 text-navy'
                                 : 'border-slate-200 bg-white text-slate-400',
                             )}
                           />
@@ -510,7 +529,7 @@ function SubjectMarksView({ assignment, onBack }) {
                         <div className="flex items-center gap-1">
                           <input
                             type="number" min={0} max={subjectMax} step={0.5}
-                            value={bulkAbsExam.has(s.student_id) ? '' : (bulkExam[s.student_id] ?? (rec?.exam_mark != null ? String(rec.exam_mark) : ''))}
+                            value={bulkAbsExam.has(s.student_id) ? '' : (bulkExam[s.student_id] ?? '')}
                             placeholder={rec?.exam_attendance === 'absent' ? 'ABS' : (rec?.exam_mark != null ? String(rec.exam_mark) : '—')}
                             disabled={bulkAbsExam.has(s.student_id)}
                             onChange={e => {
@@ -524,7 +543,7 @@ function SubjectMarksView({ assignment, onBack }) {
                             className={clsx(
                               'w-20 border rounded px-2 py-1 text-sm text-center font-semibold focus:outline-none focus:ring-2 focus:ring-teal-400/40 disabled:opacity-40',
                               bulkExam[s.student_id] != null && bulkExam[s.student_id] !== ''
-                                ? 'border-teal-300 bg-teal-50 text-navy'
+                                ? 'border-teal-400 bg-teal-50 text-navy'
                                 : 'border-slate-200 bg-white text-slate-400',
                             )}
                           />
