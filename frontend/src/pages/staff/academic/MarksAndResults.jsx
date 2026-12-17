@@ -552,13 +552,16 @@ function SubjectReviewTab({ classId, isDOS }) {
     },
   })
 
-  // Count how many subjects are fully submitted (exam_submitted or beyond)
-  const submittedCount = subjects.filter(s =>
-    s.records?.length > 0 && s.records.every(r => ['exam_submitted','approved','published'].includes(r.status))
-  ).length
+  // A subject is "ready" if it has any marks entered (any status)
+  const subjectHasMarks = (s) => s.records?.some(r =>
+    r.cat_mark != null || r.exam_mark != null ||
+    r.cat_attendance === 'absent' || r.exam_attendance === 'absent'
+  )
+  const submittedCount = subjects.filter(subjectHasMarks).length
   const allSubmittedToClassTeacher = submittedCount === subjects.length && subjects.length > 0
 
-  const pending  = subjects.filter(s => s.records?.some(r => r.status === 'exam_submitted')).length
+  // Pending = has marks but not all approved/published
+  const pending  = subjects.filter(s => subjectHasMarks(s) && !s.records.every(r => ['approved','published'].includes(r.status))).length
   const approved = subjects.filter(s => s.records?.length > 0 && s.records.every(r => ['approved','published'].includes(r.status))).length
 
   if (!classId) return <div className="card text-center py-10 text-slate-400">Select a class first.</div>
@@ -566,8 +569,8 @@ function SubjectReviewTab({ classId, isDOS }) {
   if (subjects.length === 0) return (
     <div className="card text-center py-10 text-slate-400">
       <BookMarked size={28} className="mx-auto text-slate-200 mb-2" />
-      <div className="font-semibold">No subjects submitted yet</div>
-      <p className="text-xs text-slate-300 mt-1">Subject teachers must submit their marks first.</p>
+      <div className="font-semibold">No marks entered yet</div>
+      <p className="text-xs text-slate-300 mt-1">Subject teachers must enter marks first.</p>
     </div>
   )
 
@@ -614,10 +617,12 @@ function SubjectReviewTab({ classId, isDOS }) {
       )}
 
       {subjects.map(s => {
-        const records      = s.records || []
-        const allSubmitted = s.all_exam_submitted
-        const allApproved  = records.length > 0 && records.every(r => ['approved','published'].includes(r.status))
-        const isExp        = expanded === s.assignment_id
+        const records     = s.records || []
+        const hasMarks    = records.some(r => r.cat_mark != null || r.exam_mark != null || r.cat_attendance === 'absent' || r.exam_attendance === 'absent')
+        const allApproved = records.length > 0 && records.every(r => ['approved','published'].includes(r.status))
+        // Show Approve All whenever there are marks AND not everything is approved/published
+        const needsApproval = hasMarks && !allApproved
+        const isExp       = expanded === s.assignment_id
 
         return (
           <div key={s.assignment_id} className="card p-0 overflow-hidden">
@@ -634,10 +639,18 @@ function SubjectReviewTab({ classId, isDOS }) {
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                {!isDOS && allSubmitted && !allApproved && (
+                {/* Approve All — shown whenever there are unapproved marks */}
+                {!isDOS && needsApproval && (
                   <button onClick={() => approveMutation.mutate(s.assignment_id)} disabled={approveMutation.isPending}
                     className="btn-primary btn-sm flex items-center gap-1">
                     <ThumbsUp size={13} /> {approveMutation.isPending ? 'Approving…' : 'Approve All'}
+                  </button>
+                )}
+                {/* Re-approve — shown when already approved but teacher edited again */}
+                {!isDOS && allApproved && (
+                  <button onClick={() => approveMutation.mutate(s.assignment_id)} disabled={approveMutation.isPending}
+                    className="btn-secondary btn-sm flex items-center gap-1 text-teal-600">
+                    <CheckCircle2 size={13} /> {approveMutation.isPending ? '…' : 'Re-approve'}
                   </button>
                 )}
                 {isDOS && allApproved && !records.every(r => r.status === 'published') && (
