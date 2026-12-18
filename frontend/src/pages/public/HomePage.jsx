@@ -16,10 +16,20 @@ import nitSod4 from '@/assets/programmes/nit-sod-4.jpg'
 import schoolIntroReal from '@/assets/programmes/school-intro.jpg'
 import auto1 from '@/assets/programmes/auto-1.jpg'
 import auto2 from '@/assets/programmes/auto-2.jpg'
-import auto3 from '@/assets/programmes/auto-3.jpg'
-import auto4 from '@/assets/programmes/auto-4.jpg'
-import auto5 from '@/assets/programmes/auto-5.jpg'
 import fbo1 from '@/assets/programmes/fbo-1.jpg'
+import fbo2 from '@/assets/programmes/fbo-2.jpg'
+// Gallery — real photos
+import galleryAuto1 from '@/assets/programmes/gallery-auto-1.jpg'
+import galleryAuto2 from '@/assets/programmes/gallery-auto-2.jpg'
+import galleryAuto3 from '@/assets/programmes/gallery-auto-3.jpg'
+import galleryAuto4 from '@/assets/programmes/gallery-auto-4.jpg'
+import galleryFood1 from '@/assets/programmes/gallery-food-1.jpg'
+import galleryFood2 from '@/assets/programmes/gallery-food-2.jpg'
+import galleryFood3 from '@/assets/programmes/gallery-food-3.jpg'
+import galleryFood4 from '@/assets/programmes/gallery-food-4.jpg'
+import galleryFood5 from '@/assets/programmes/gallery-food-5.jpg'
+import galleryFood6 from '@/assets/programmes/gallery-food-6.jpg'
+import galleryCampus from '@/assets/programmes/gallery-campus.jpg'
 
 // ── Programmes ─────────────────────────────────────────────────
 const PROGRAMMES = [
@@ -28,7 +38,7 @@ const PROGRAMMES = [
   { code: 'BCT', name: 'Building Construction',            desc: 'Construction management and building techniques.',     levels: 'L3 · L4 · L5', icon: Building2,      img: IMG.bct,  color: 'bg-amber-700' },
   { code: 'AUT', name: 'Automobile Technology',            desc: 'Vehicle mechanics and automotive diagnostics.',        levels: 'L3 · L4 · L5', icon: Car,            img: auto1,    color: 'bg-red-700' },
   { code: 'FBO', name: 'Food & Beverage Operations',       desc: 'Hospitality management and professional catering.',   levels: 'L3 · L4 · L5', icon: UtensilsCrossed,img: fbo1,     color: 'bg-green-700' },
-  { code: 'CA',  name: 'Culinary Arts',                    desc: 'Professional cooking and kitchen management.',        levels: 'L1',            icon: Wrench,         img: IMG.ca,   color: 'bg-purple-700' },
+  { code: 'CA',  name: 'Culinary Arts',                    desc: 'Professional cooking and kitchen management.',        levels: 'L1',            icon: Wrench,         img: fbo2,    color: 'bg-purple-700' },
 ]
 
 const WHY_MTC = [
@@ -40,13 +50,36 @@ const WHY_MTC = [
   { icon: CheckCircle2, title: 'Career Ready Graduates',              desc: 'Students leave with the skills employers and industry demand.' },
 ]
 
+// Real MTC photos, classified by department — used by the gallery preview
+const GALLERY = [
+  { src: nitSod1,    cat: 'ICT & Networking' },
+  { src: nitSod2,    cat: 'Software Development' },
+  { src: nitSod3,    cat: 'ICT Laboratory' },
+  { src: nitSod4,    cat: 'Networking Class' },
+  { src: auto1,      cat: 'Automobile Workshop' },
+  { src: auto2,      cat: 'Automobile Workshop' },
+  { src: galleryAuto1, cat: 'Automobile Technology' },
+  { src: galleryAuto2, cat: 'Automobile Technology' },
+  { src: galleryAuto3, cat: 'Vehicle Mechanics' },
+  { src: galleryAuto4, cat: 'Vehicle Mechanics' },
+  { src: fbo1,       cat: 'Food & Beverage' },
+  { src: fbo2,       cat: 'Culinary Arts' },
+  { src: galleryFood1, cat: 'Food & Beverage' },
+  { src: galleryFood2, cat: 'Catering Practice' },
+  { src: galleryFood3, cat: 'Culinary Arts' },
+  { src: galleryFood4, cat: 'Hospitality Training' },
+  { src: galleryFood5, cat: 'Food Production' },
+  { src: galleryFood6, cat: 'Culinary Arts' },
+  { src: galleryCampus, cat: 'Campus Life' },
+]
+
 const LIFE_IMGS = [
-  { src: schoolIntroReal, tall: true,  alt: 'Students in computer laboratory' },
-  { src: nitSod3,         tall: false, alt: 'SOD students at work' },
-  { src: auto2,           tall: false, alt: 'Automobile workshop' },
-  { src: auto3,           tall: true,  alt: 'Automotive practical session' },
-  { src: nitSod4,         tall: false, alt: 'NIT networking lab' },
-  { src: auto4,           tall: false, alt: 'Vehicle mechanics training' },
+  { src: schoolIntroReal, tall: true,  alt: 'MTC students in class' },
+  { src: nitSod3,          tall: false, alt: 'Software Development students' },
+  { src: galleryAuto1,     tall: false, alt: 'Automobile workshop session' },
+  { src: galleryFood2,     tall: true,  alt: 'Catering practical training' },
+  { src: nitSod4,          tall: false, alt: 'Networking laboratory' },
+  { src: galleryCampus,    tall: false, alt: 'MTC campus life' },
 ]
 
 // ── Hero ───────────────────────────────────────────────────────
@@ -512,6 +545,7 @@ function NewsSection() {
 
 // ── Gallery Preview ─────────────────────────────────────────────
 function GalleryPreview() {
+  const categories = [...new Set(GALLERY.map(g => g.cat))]
   return (
     <section className="section bg-white">
       <div className="site-container">
@@ -520,7 +554,7 @@ function GalleryPreview() {
             <div className="gold-rule" />
             <h2 className="section-title">Photo Gallery</h2>
             <p className="section-subtitle">
-              A glimpse of campus life, workshops, events and student activities at MTC.
+              Real moments from our workshops, laboratories and campus life at MTC.
             </p>
           </div>
           <Link to="/gallery" className="btn-navy-outline flex-shrink-0 group">
@@ -528,16 +562,33 @@ function GalleryPreview() {
           </Link>
         </div>
 
+        {/* Category legend */}
+        <div className="flex flex-wrap gap-2 mb-6">
+          {categories.map(c => (
+            <span key={c}
+              className="text-xs font-semibold text-navy bg-cream border border-gold/30 px-3 py-1.5 uppercase tracking-wide">
+              {c}
+            </span>
+          ))}
+        </div>
+
+        {/* Classified real photos with category captions */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
-          {IMG.gallery.slice(0, 8).map((src, i) => (
+          {GALLERY.slice(0, 8).map((g, i) => (
             <Link to="/gallery" key={i}
-              className="aspect-square overflow-hidden group block">
+              className="relative aspect-square overflow-hidden group block">
               <img
-                src={src}
-                alt={`MTC gallery image ${i + 1}`}
+                src={g.src}
+                alt={`${g.cat} at MTC`}
                 loading="lazy"
                 className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
               />
+              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent
+                              opacity-90 group-hover:opacity-100 transition-opacity">
+                <span className="block px-2 py-1.5 text-[10px] font-semibold text-white uppercase tracking-wide">
+                  {g.cat}
+                </span>
+              </div>
             </Link>
           ))}
         </div>

@@ -242,15 +242,39 @@ def send_class_total_sms(class_id: int, student_ids: list, sent_by, force: bool 
 
     class_label = str(enrolments.first().class_def) if enrolments.exists() else f'Class {class_id}'
 
-    # Calculate totals for ranking
+    # Calculate annual totals for ranking — same raw-average rule as the report card:
+    # per subject, average the term averages of the entered marks, then sum over subjects.
+    submitted_statuses = ['cat_submitted', 'exam_draft', 'exam_submitted', 'approved', 'published']
+    per_student = {}   # student_id -> {assignment_id: {term_number: raw_avg}}
+    for r in SubjectMarkRecord.objects.filter(
+        subject_assignment__class_def_id=class_id,
+        status__in=submitted_statuses,
+    ).select_related('term'):
+        comps = []
+        if r.cat_attendance == 'absent':
+            comps.append(0.0)
+        elif r.cat_mark is not None:
+            comps.append(float(r.cat_mark))
+        if r.integrated_mark is not None and r.integrated_max:
+            comps.append(float(r.integrated_mark))
+        if r.exam_attendance == 'absent':
+            comps.append(0.0)
+        elif r.exam_mark is not None:
+            comps.append(float(r.exam_mark))
+        if not comps:
+            continue
+        avg = round(sum(comps) / len(comps), 2)
+        tn = r.term.number if r.term else 1
+        per_student.setdefault(r.student_id, {}).setdefault(r.subject_assignment_id, {})[tn] = avg
+
     all_totals = []
     for e in enrolments:
-        agg = SubjectMarkRecord.objects.filter(
-            student=e.student,
-            subject_assignment__class_def_id=class_id,
-            total_mark__isnull=False,
-        ).aggregate(grand=Sum('total_mark'))
-        all_totals.append((e.student, float(agg['grand'] or 0)))
+        subj_avgs = per_student.get(e.student_id, {})
+        total = round(sum(
+            sum(term_avgs.values()) / len(term_avgs)
+            for term_avgs in subj_avgs.values()
+        ), 2) if subj_avgs else 0.0
+        all_totals.append((e.student, total))
 
     # Sort and rank
     all_totals.sort(key=lambda x: x[1], reverse=True)
@@ -300,7 +324,7 @@ def send_class_total_sms(class_id: int, student_ids: list, sent_by, force: bool 
             template,
             student_name=student.full_name,
             class_name=class_label,
-            mark=int(total),
+            mark=round(total),
             position=pos,
             report_link=_get_report_link(student_id, class_id),
         )

@@ -26,6 +26,20 @@ function ordinal(n) {
   const s = ['th','st','nd','rd'], v = n % 100
   return n + (s[(v-20)%10] || s[v] || s[0])
 }
+// Raw average of the entered component marks — NOT the normalised /100 score
+function rawAverage(td) {
+  if (!td) return null
+  if (td.average != null) return td.average
+  const vals = [td.formative, td.integrated, td.comprehensive].filter(v => v != null)
+  if (!vals.length) return null
+  return vals.reduce((s, v) => s + v, 0) / vals.length
+}
+// Annual % = annual raw average against the subject's average max
+function annualPctOf(s) {
+  if (s.annual_pct != null) return s.annual_pct
+  if (s.annual_avg != null && s.subject_max) return (s.annual_avg / s.subject_max) * 100
+  return null
+}
 
 function TermHeaders() {
   const labels = ['Formative\nAssessment','Integrated\nAssessment','Comprehensive\nAssessment','Average\nMarks']
@@ -60,7 +74,7 @@ function TermCells({ td }) {
       <td style={st}>{td.formative != null ? fmt(td.formative) : ''}</td>
       <td style={{...st,color:'#888'}}>{td.integrated != null ? fmt(td.integrated) : 'N/A'}</td>
       <td style={st}>{td.comprehensive != null ? fmt(td.comprehensive) : ''}</td>
-      <td style={{...st,fontWeight:'600'}}>{td.average != null ? fmt(td.average) : ''}</td>
+      <td style={{...st,fontWeight:'600'}}>{rawAverage(td) != null ? fmt(rawAverage(td)) : ''}</td>
     </>
   )
 }
@@ -173,7 +187,7 @@ export default function PublicReportCard() {
             <tbody>
               <tr>
                 <td style={{ border:'1px solid black', padding:'2px 6px', fontWeight:'bold', width:'80px' }}>Sector</td>
-                <td style={{ border:'1px solid black', padding:'2px 6px', width:'160px' }}>ICT AND MULTIMEDIA</td>
+                <td style={{ border:'1px solid black', padding:'2px 6px' }}>{cls.programme_name?.toUpperCase()}</td>
                 <td style={{ border:'1px solid black', padding:'2px 6px', fontWeight:'bold', width:'110px' }}>Qualification Title</td>
                 <td style={{ border:'1px solid black', padding:'2px 6px' }}>TVET CERTIFICATE IN {cls.programme_name?.toUpperCase()}</td>
               </tr>
@@ -211,7 +225,10 @@ export default function PublicReportCard() {
               </tr>
             </thead>
             <tbody>
-              {subjects.map((s, idx) => (
+              {subjects.map((s, idx) => {
+                const pct = annualPctOf(s)
+                const dec = s.decision || decision(pct)
+                return (
                 <tr key={s.assignment_id || idx} style={{ backgroundColor: idx % 2 === 0 ? 'white' : '#fafafa' }}>
                   <td style={{ border:'1px solid black', padding:'2px 3px', textAlign:'center', fontFamily:'monospace', fontSize:'7px' }}>
                     {s.subject_code || '-'}
@@ -225,15 +242,16 @@ export default function PublicReportCard() {
                     {s.annual_avg != null ? fmt(s.annual_avg) : ''}
                   </td>
                   <td style={{ border:'1px solid black', padding:'2px 1px', textAlign:'center' }}>
-                    {s.annual_avg != null ? s.annual_avg.toFixed(0) : ''}
+                    {pct != null ? `${pct.toFixed(0)}%` : ''}
                   </td>
                   <td style={{ border:'1px solid black', padding:'2px 1px', textAlign:'center' }}></td>
                   <td style={{ border:'1px solid black', padding:'2px 1px', textAlign:'center', fontWeight:'bold',
-                    color: decision(s.annual_avg) === 'C' ? '#1a7a3c' : decision(s.annual_avg) === 'NYC' ? '#c0392b' : 'black' }}>
-                    {decision(s.annual_avg)}
+                    color: dec === 'C' ? '#1a7a3c' : dec === 'NYC' ? '#c0392b' : 'black' }}>
+                    {dec}
                   </td>
                 </tr>
-              ))}
+                )
+              })}
 
               <SummaryRow label="Total Weights:" terms={terms}
                 getTermVal={t => term_totals?.[t.number]?.total_points != null
@@ -281,6 +299,7 @@ export default function PublicReportCard() {
 
           {/* LEGEND */}
           <div style={{ marginTop:'8px', borderTop:'1px solid black', paddingTop:'4px', fontSize:'7.5px' }}>
+            <p style={{ margin:'1px 0' }}><strong>Average Marks</strong> = mean of the entered assessment marks for the module (e.g. (44 + 44) / 2 = 44)</p>
             <p style={{ margin:'1px 0' }}><strong>N/A</strong> = Not Applicable &nbsp; <strong>C</strong> = Competent &nbsp; <strong>NYC</strong> = Not Yet Competent</p>
           </div>
         </div>

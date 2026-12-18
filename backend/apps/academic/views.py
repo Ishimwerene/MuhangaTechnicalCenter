@@ -1548,8 +1548,10 @@ class ClassResultsViewSet(viewsets.ViewSet):
     def class_totals(self, request):
         """
         Compute total marks for each student in a class.
-        Every student uses the SAME denominator = total_subjects * 100
-        so ranking is fair. Missing subjects count as 0.
+        Totals use the raw per-subject averages (same rule as the report card
+        'Average Marks' column); ranking uses the normalised /100 scores so it
+        stays fair across subjects with different max marks.
+        Missing subjects count as 0.
         """
         class_id = request.query_params.get('class_id')
         if not class_id:
@@ -1562,7 +1564,13 @@ class ClassResultsViewSet(viewsets.ViewSet):
             .order_by('subject__name')
         )
         total_subjects = len(assignments)
-        class_max      = sum(a.cat_max for a in assignments)   # real sum of subject maxes
+        # Max attainable per subject for the raw average: mean of component maxes
+        avg_max_by_assignment = {
+            a.id: round((float(a.cat_max or 0) + float(a.exam_max or 0)) / 2, 2)
+            for a in assignments
+        }
+        # Matches the raw averages being summed (NOT normalised /100 scores)
+        class_max = round(sum(avg_max_by_assignment.values()), 2)
 
         # All enrolments
         enrolments = Enrolment.objects.filter(
@@ -1589,13 +1597,16 @@ class ClassResultsViewSet(viewsets.ViewSet):
             # Build full breakdown for EVERY subject — missing = 0
             subject_breakdown = []
             grand_total   = 0.0
+            rank_total    = 0.0   # normalised /100 sum — used for ranking only
             subjects_done = 0
 
             for a in assignments:
                 rec = record_by_assignment.get(a.id)
                 if rec:
-                    score = float(rec.total_on_100) if rec.total_on_100 is not None else 0.0
-                    grand_total  += score
+                    raw_avg = _raw_component_average(rec)
+                    score   = float(rec.total_on_100) if rec.total_on_100 is not None else 0.0
+                    grand_total  += (raw_avg or 0.0)
+                    rank_total   += score
                     subjects_done += 1
                     subject_breakdown.append({
                         'subject_name':    a.subject.name,
@@ -1607,6 +1618,7 @@ class ClassResultsViewSet(viewsets.ViewSet):
                         'exam_max':        rec.exam_max,
                         'exam_attendance': rec.exam_attendance,
                         'total_mark':      float(rec.total_mark) if rec.total_mark is not None else None,
+                        'average':         raw_avg,
                         'total_on_100':    score,
                         'has_record':      True,
                     })
@@ -1622,6 +1634,7 @@ class ClassResultsViewSet(viewsets.ViewSet):
                         'exam_max':        a.exam_max,
                         'exam_attendance': 'not_entered',
                         'total_mark':      None,
+                        'average':         None,
                         'total_on_100':    0.0,
                         'has_record':      False,
                     })
@@ -1644,6 +1657,7 @@ class ClassResultsViewSet(viewsets.ViewSet):
                 'full_name':         student.full_name,
                 'gender':            student.gender,
                 'grand_total':       grand_total,
+                'normalized_total':  round(rank_total, 2),
                 'class_max':         class_max,
                 'percentage':        percentage,
                 'subjects_done':     subjects_done,
@@ -1655,8 +1669,8 @@ class ClassResultsViewSet(viewsets.ViewSet):
                 'position':          None,
             })
 
-        # Sort by grand_total — fair because denominator is the same for all
-        results.sort(key=lambda x: x['grand_total'], reverse=True)
+        # Sort by normalised /100 total — fair across subjects with different maxes
+        results.sort(key=lambda x: x['normalized_total'], reverse=True)
         position = 1
         for i, r in enumerate(results):
             if i > 0 and r['grand_total'] < results[i - 1]['grand_total']:
@@ -2219,11 +2233,23 @@ class ReportCardViewSet(viewsets.ViewSet):
                         'cat_max':      rec.cat_max,
                         'exam_max':     rec.exam_max,
                         'integrated_max': rec.integrated_max,
-                        'average':      float(rec.total_on_100) if rec.total_on_100 is not None else None,
+                        # Raw average of entered marks — displayed in the report card
+                        # 'Average Marks' column (e.g. (44 + 44) / 2 = 44).
+                        'average':      _raw_component_average(rec),
+                        # Normalised /100 score — kept for ranking only, not display.
+                        'average_on_100': float(rec.total_on_100) if rec.total_on_100 is not None else None,
                         'status':       rec.status,
                     }
                 else:
                     term_data[t.number] = None
+
+            # Max attainable for this subject's Average column (mean of component maxes)
+            rec_for_max = next(
+                (record_index[(a.id, t.number)] for t in terms_to_show
+                 if (a.id, t.number) in record_index),
+                None,
+            )
+            subject_avg_max = _average_max(rec=rec_for_max, assignment=a)
 
             # Annual average only if ALL 3 terms have data for this subject
             term_avgs_all = [
@@ -2233,22 +2259,25 @@ class ReportCardViewSet(viewsets.ViewSet):
             ]
             # Only compute annual if we have data for all 3 terms
             annual_avg = round(sum(term_avgs_all) / len(term_avgs_all), 2) if len(term_avgs_all) == len(terms_to_show) and len(terms_to_show) == 3 else None
+            # Annual % = annual raw average against the subject's average max
+            annual_pct = round(annual_avg / subject_avg_max * 100, 2) if (annual_avg is not None and subject_avg_max) else None
 
             subject_rows.append({
                 'assignment_id': a.id,
                 'subject_name':  a.subject.name,
                 'subject_code':  a.subject.code,
-                'subject_max':   a.cat_max,
+                'subject_max':   subject_avg_max,
                 'teacher_name':  a.teacher.user.full_name,
                 'terms':         term_data,
                 'annual_avg':    annual_avg,
-                'annual_pct':    annual_avg,
-                'decision':      _get_decision(annual_avg),
+                'annual_pct':    annual_pct,
+                'decision':      _get_decision(annual_pct),
             })
 
         # Per-term totals — only for terms_to_show
         total_subjects = len(assignments)
-        class_max_per_term = sum(a.cat_max for a in assignments)   # real sum of subject maxes
+        # Real sum of per-subject average maxes — matches the raw averages being summed
+        class_max_per_term = round(sum(r['subject_max'] or 0 for r in subject_rows), 2)
 
         submitted_statuses = [
             'cat_submitted', 'exam_draft', 'exam_submitted', 'approved', 'published'
@@ -2271,86 +2300,19 @@ class ReportCardViewSet(viewsets.ViewSet):
                 'position':     None,
             }
 
-        # Per-term positions — only for terms_to_show
-        all_enrolments_for_term = Enrolment.objects.filter(
-            class_def=class_def, status='active'
-        ).select_related('student')
-
-        for t in terms_to_show:
-            # Skip position calculation if this term has no marks at all
-            has_term_data = any(
-                SubjectMarkRecord.objects.filter(
-                    subject_assignment__class_def=class_def,
-                    term__number=t.number,
-                    status__in=submitted_statuses,
-                ).exists()
-            for _ in [1])  # just check existence
-
-            if not has_term_data:
-                continue  # leave position as None for this term
-
-            classmate_scores = []
-            for e in all_enrolments_for_term:
-                t_recs = SubjectMarkRecord.objects.filter(
-                    student=e.student,
-                    subject_assignment__class_def=class_def,
-                    term__number=t.number,
-                    status__in=submitted_statuses,
-                )
-                t_rec_map = {r.subject_assignment_id: r for r in t_recs}
-                t_pts = sum(
-                    float(t_rec_map[a.id].total_on_100) if a.id in t_rec_map and t_rec_map[a.id].total_on_100 else 0
-                    for a in assignments
-                )
-                classmate_scores.append({'student_id': e.student_id, 'total': round(t_pts, 2)})
-
-            classmate_scores.sort(key=lambda x: x['total'], reverse=True)
-            pos = 1
-            for i, entry in enumerate(classmate_scores):
-                if i > 0 and entry['total'] < classmate_scores[i-1]['total']:
-                    pos = i + 1
-                entry['position'] = pos
-
-            this_student = next((e for e in classmate_scores if e['student_id'] == student.id), None)
-            if this_student:
-                term_totals[t.number]['position'] = this_student['position']
-
         # Annual totals — only if all subjects have data in all 3 terms
         all_annual_avgs = [row['annual_avg'] for row in subject_rows if row['annual_avg'] is not None]
         all_3_terms_complete = len(all_annual_avgs) == len(assignments) and len(assignments) > 0
         annual_total_pts = round(sum(all_annual_avgs), 2) if all_3_terms_complete else 0
-        annual_pct = round(annual_total_pts / class_max_per_term * 100, 2) if (class_max_per_term > 0 and all_3_terms_complete) else None
+        annual_percentage_overall = round(annual_total_pts / class_max_per_term * 100, 2) if (class_max_per_term > 0 and all_3_terms_complete) else None
 
-        # Annual position — only if all 3 terms complete
-        all_enrolments = Enrolment.objects.filter(
-            class_def=class_def, status='active'
-        ).select_related('student')
-        total_students_in_class = all_enrolments.count()
-
-        student_position = None
-        if all_3_terms_complete:
-            all_totals = []
-            for e in all_enrolments:
-                recs = SubjectMarkRecord.objects.filter(
-                    student=e.student,
-                    subject_assignment__class_def=class_def,
-                    status__in=submitted_statuses,
-                )
-                rec_map = {r.subject_assignment_id: r for r in recs}
-                pts = sum(
-                    float(rec_map[a.id].total_on_100) if a.id in rec_map and rec_map[a.id].total_on_100 else 0
-                    for a in assignments
-                )
-                all_totals.append({'student_id': e.student_id, 'total': round(pts, 2)})
-
-            all_totals.sort(key=lambda x: x['total'], reverse=True)
-            pos = 1
-            for i, entry in enumerate(all_totals):
-                if i > 0 and entry['total'] < all_totals[i-1]['total']:
-                    pos = i + 1
-                entry['position'] = pos
-            student_entry = next((e for e in all_totals if e['student_id'] == student.id), None)
-            student_position = student_entry['position'] if student_entry else None
+        # Per-term + annual positions — ranking still uses normalised /100 scores
+        term_positions, student_position, total_students_in_class = _compute_positions(
+            class_def, assignments, terms_to_show, submitted_statuses, student,
+            annual_complete=all_3_terms_complete,
+        )
+        for t_number, pos in term_positions.items():
+            term_totals[t_number]['position'] = pos
 
         # Guardian
         guardian_link = student.guardians.select_related('guardian').filter(
@@ -2385,7 +2347,7 @@ class ReportCardViewSet(viewsets.ViewSet):
             'term_totals':         term_totals,
             'annual_total_points': round(annual_total_pts, 2),
             'annual_class_max':    class_max_per_term,
-            'annual_percentage':   annual_pct,
+            'annual_percentage':   annual_percentage_overall,
             'total_subjects':      total_subjects,
             'position':            student_position,
             'total_students':      total_students_in_class,
@@ -2414,6 +2376,120 @@ def _get_decision(annual_pct):
     if annual_pct is None:
         return None
     return 'C' if annual_pct >= 50 else 'NYC'
+
+
+def _raw_component_average(rec):
+    """
+    Raw average of the entered component marks (Formative / Integrated / Comprehensive).
+    This is what the report card 'Average Marks' column shows — NOT the normalised
+    total_on_100 (which is only used for ranking / percentages).
+    Absent attendance counts as 0 for that component, same as compute_total().
+    """
+    comps = []
+    if rec.cat_attendance == 'absent':
+        comps.append(0.0)
+    elif rec.cat_mark is not None:
+        comps.append(float(rec.cat_mark))
+    if rec.integrated_mark is not None and rec.integrated_max:
+        comps.append(float(rec.integrated_mark))
+    if rec.exam_attendance == 'absent':
+        comps.append(0.0)
+    elif rec.exam_mark is not None:
+        comps.append(float(rec.exam_mark))
+    return round(sum(comps) / len(comps), 2) if comps else None
+
+
+def _average_max(rec=None, assignment=None):
+    """
+    Maximum attainable value of the raw component average for one subject:
+    mean of the component max marks (e.g. CAT 40 + Exam 60 → average max 50).
+    Uses the record's maxes when a record exists, else the assignment's.
+    """
+    if rec is not None:
+        parts = [float(rec.cat_max or 0), float(rec.exam_max or 0)]
+        if rec.integrated_mark is not None and rec.integrated_max:
+            parts.append(float(rec.integrated_max))
+        return round(sum(parts) / len(parts), 2) if parts else None
+    if assignment is not None:
+        return round((float(assignment.cat_max or 0) + float(assignment.exam_max or 0)) / 2, 2)
+    return None
+
+
+def _compute_positions(class_def, assignments, terms, submitted_statuses, student, annual_complete):
+    """
+    Class positions per term + annual position.
+    Ranking uses the normalised total_on_100 scores (fair across subjects with
+    different max marks). Returns (term_positions, annual_position, total_students).
+    """
+    from .models import SubjectMarkRecord, Enrolment
+    enrolments = Enrolment.objects.filter(
+        class_def=class_def, status='active'
+    ).select_related('student')
+    total_students = enrolments.count()
+
+    def _rank(scores):
+        scores.sort(key=lambda x: x[1], reverse=True)
+        pos, found = 1, None
+        for i, (sid, sc) in enumerate(scores):
+            if i > 0 and sc < scores[i - 1][1]:
+                pos = i + 1
+            if sid == student.id:
+                found = pos
+        return found
+
+    term_positions = {}
+    for t in terms:
+        has_data = SubjectMarkRecord.objects.filter(
+            subject_assignment__class_def=class_def,
+            term__number=t.number,
+            status__in=submitted_statuses,
+        ).exists()
+        if not has_data:
+            continue
+        scores = []
+        for e in enrolments:
+            recs = SubjectMarkRecord.objects.filter(
+                student=e.student,
+                subject_assignment__class_def=class_def,
+                term__number=t.number,
+                status__in=submitted_statuses,
+            )
+            rm = {r.subject_assignment_id: r for r in recs}
+            pts = sum(
+                float(rm[a.id].total_on_100) if a.id in rm and rm[a.id].total_on_100 else 0
+                for a in assignments
+            )
+            scores.append((e.student_id, round(pts, 2)))
+        pos = _rank(scores)
+        if pos:
+            term_positions[t.number] = pos
+
+    annual_position = None
+    if annual_complete:
+        scores = []
+        for e in enrolments:
+            recs = SubjectMarkRecord.objects.filter(
+                student=e.student,
+                subject_assignment__class_def=class_def,
+                status__in=submitted_statuses,
+            )
+            rm = {}
+            for r in recs:
+                tn = r.term.number if r.term else 1
+                rm.setdefault(r.subject_assignment_id, {})[tn] = r
+            pts = 0.0
+            for a in assignments:
+                vals = [
+                    float(r.total_on_100)
+                    for r in rm.get(a.id, {}).values()
+                    if r.total_on_100 is not None
+                ]
+                if vals:
+                    pts += sum(vals) / len(vals)
+            scores.append((e.student_id, round(pts, 2)))
+        annual_position = _rank(scores)
+
+    return term_positions, annual_position, total_students
 
 
 # Public report card by token (no auth required)
@@ -2457,23 +2533,30 @@ def public_report_by_token(request, token):
                 td[t.number] = {
                     'formative':     float(rec.cat_mark)        if rec.cat_mark        is not None else None,
                     'integrated':    float(rec.integrated_mark) if rec.integrated_mark is not None else None,
-                    'comprehensive': float(rec.exam_mark)       if rec.exam_mark       is not None else None,
-                    'average':       float(rec.total_on_100)    if rec.total_on_100    is not None else None,
+                    'comprehensive': float(rec.exam_mark)      if rec.exam_mark       is not None else None,
+                    # Raw average of entered marks — same as the staff report card
+                    'average':       _raw_component_average(rec),
+                    'average_on_100': float(rec.total_on_100)  if rec.total_on_100    is not None else None,
                     'cat_max':       rec.cat_max,
                     'exam_max':      rec.exam_max,
                 }
             else:
                 td[t.number] = None
+        rec_for_max = next((record_index[(a.id, t.number)] for t in all_terms
+                            if (a.id, t.number) in record_index), None)
+        subject_avg_max = _average_max(rec=rec_for_max, assignment=a)
         avgs = [td[t.number]['average'] for t in all_terms if td.get(t.number) and td[t.number]['average'] is not None]
         annual = round(sum(avgs)/len(avgs), 2) if len(avgs) == 3 else None
+        annual_pct = round(annual / subject_avg_max * 100, 2) if (annual is not None and subject_avg_max) else None
         subject_rows.append({
             'subject_name': a.subject.name, 'subject_code': a.subject.code,
-            'subject_max':  a.cat_max, 'terms': td,
-            'annual_avg':   annual, 'decision': _get_decision(annual),
+            'subject_max':  subject_avg_max, 'terms': td,
+            'annual_avg':   annual, 'annual_pct': annual_pct,
+            'decision':     _get_decision(annual_pct),
         })
 
-    total_subjects = len(assignments)
-    class_max = sum(a.cat_max for a in assignments)   # real sum of subject maxes
+    # Real sum of per-subject average maxes — matches the raw averages being summed
+    class_max = round(sum(r['subject_max'] or 0 for r in subject_rows), 2)
     term_totals = {}
     for t in all_terms:
         avgs2 = [row['terms'][t.number]['average'] for row in subject_rows if row['terms'].get(t.number) and row['terms'][t.number]['average'] is not None]
@@ -2481,7 +2564,16 @@ def public_report_by_token(request, token):
         pct = round(pts / class_max * 100, 2) if pts is not None and class_max > 0 else None
         term_totals[t.number] = {'total_points': pts, 'class_max': class_max, 'percentage': pct, 'position': None}
 
-    total_students = Enrolment.objects.filter(class_def=class_def, status='active').count()
+    # Annual totals + positions — same rules as the staff report card
+    all_annual = [r['annual_avg'] for r in subject_rows if r['annual_avg'] is not None]
+    annual_complete = len(all_annual) == len(assignments) and len(assignments) > 0
+    annual_pts = round(sum(all_annual), 2) if annual_complete else 0
+    annual_pct_overall = round(annual_pts / class_max * 100, 2) if (annual_complete and class_max > 0) else None
+    term_positions, annual_position, total_students = _compute_positions(
+        class_def, assignments, all_terms, submitted, student, annual_complete=annual_complete,
+    )
+    for t_number, pos in term_positions.items():
+        term_totals[t_number]['position'] = pos
 
     return Response({
         'student': {
@@ -2497,10 +2589,10 @@ def public_report_by_token(request, token):
         'terms':   [{'number': t.number, 'label': t.label, 'status': t.status} for t in all_terms],
         'subjects': subject_rows,
         'term_totals': term_totals,
-        'annual_total_points': 0,
+        'annual_total_points': annual_pts,
         'annual_class_max': class_max,
-        'annual_percentage': None,
-        'position': None,
+        'annual_percentage': annual_pct_overall,
+        'position': annual_position,
         'total_students': total_students,
         'show_annual': True,
         'report_term': 3,

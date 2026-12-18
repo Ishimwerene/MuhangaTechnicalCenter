@@ -35,6 +35,20 @@ function ordinal(n) {
   const v = n % 100
   return n + (s[(v - 20) % 10] || s[v] || s[0])
 }
+// Raw average of the entered component marks — NOT the normalised /100 score
+function rawAverage(td) {
+  if (!td) return null
+  if (td.average != null) return td.average
+  const vals = [td.formative, td.integrated, td.comprehensive].filter(v => v != null)
+  if (!vals.length) return null
+  return vals.reduce((s, v) => s + v, 0) / vals.length
+}
+// Annual % = annual raw average against the subject's average max
+function annualPctOf(s) {
+  if (s.annual_pct != null) return s.annual_pct
+  if (s.annual_avg != null && s.subject_max) return (s.annual_avg / s.subject_max) * 100
+  return null
+}
 
 // ── Rotated column header ──────────────────────────────────────
 function RotTh({ children }) {
@@ -65,7 +79,7 @@ function TermCells({ td }) {
       <td className={cls} style={st}>{td.formative != null ? fmt(td.formative) : ''}</td>
       <td className={cls} style={{ ...st, color: '#888' }}>{td.integrated != null ? fmt(td.integrated) : 'N/A'}</td>
       <td className={cls} style={st}>{td.comprehensive != null ? fmt(td.comprehensive) : ''}</td>
-      <td className={clsx(cls, 'font-semibold')} style={st}>{td.average != null ? fmt(td.average) : ''}</td>
+      <td className={clsx(cls, 'font-semibold')} style={st}>{rawAverage(td) != null ? fmt(rawAverage(td)) : ''}</td>
     </>
   )
 }
@@ -179,7 +193,10 @@ function ReportCardPrint({ data }) {
           </tr>
         </thead>
         <tbody>
-          {subjects.map((s, idx) => (
+          {subjects.map((s, idx) => {
+            const pct = annualPctOf(s)
+            const dec = s.decision || decision(pct)
+            return (
             <tr key={s.assignment_id} style={{ backgroundColor: idx % 2 === 0 ? 'white' : '#fafafa' }}>
               <td style={{ border: '1px solid black', padding: '2px 3px', textAlign: 'center', fontFamily: 'monospace', fontSize: '7px' }}>
                 {s.subject_code || '—'}
@@ -200,19 +217,20 @@ function ReportCardPrint({ data }) {
                     {s.annual_avg != null ? fmt(s.annual_avg) : ''}
                   </td>
                   <td style={{ border: '1px solid black', padding: '2px 1px', textAlign: 'center' }}>
-                    {s.annual_avg != null ? s.annual_avg.toFixed(0) : ''}
+                    {pct != null ? `${pct.toFixed(0)}%` : ''}
                   </td>
                   <td style={{ border: '1px solid black', padding: '2px 1px', textAlign: 'center' }}></td>
                   <td style={{
                     border: '1px solid black', padding: '2px 1px', textAlign: 'center', fontWeight: 'bold',
-                    color: decision(s.annual_avg) === 'C' ? '#1a7a3c' : decision(s.annual_avg) === 'NYC' ? '#c0392b' : 'black',
+                    color: dec === 'C' ? '#1a7a3c' : dec === 'NYC' ? '#c0392b' : 'black',
                   }}>
-                    {decision(s.annual_avg)}
+                    {dec}
                   </td>
                 </>
               )}
             </tr>
-          ))}
+            )
+          })}
 
           {/* TOTAL WEIGHTS — sum of per-subject /100 scores + class max */}
           <SummaryRow label="Total Weights of assessed modules:" terms={terms} showAnnual={show_annual}
@@ -273,6 +291,7 @@ function ReportCardPrint({ data }) {
       {/* ── LEGEND ── */}
       <div style={{ marginTop: '8px', borderTop: '1px solid black', paddingTop: '4px', fontSize: '7.5px' }}>
         <p style={{ margin: '1px 0' }}><strong>Module Weight</strong> = Module's learning hours × Credit × 10</p>
+        <p style={{ margin: '1px 0' }}><strong>Average Marks</strong> = mean of the entered assessment marks for the module (e.g. (44 + 44) / 2 = 44)</p>
         <p style={{ margin: '1px 0' }}><strong>Passing Line:</strong> 50% for mathematics, sciences and complementary modules; 70% for core modules (specific and general modules)</p>
         <p style={{ margin: '1px 0' }}><strong>Module Annual Average:</strong> (Average of Formative A + Average of Integrated A + Average of Comprehensive A) / number of assessed terms</p>
         <p style={{ margin: '2px 0' }}>

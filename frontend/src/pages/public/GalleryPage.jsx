@@ -2,17 +2,60 @@ import { useState } from 'react'
 import { X, ZoomIn, ChevronLeft, ChevronRight } from 'lucide-react'
 import PublicNav from '@/components/public/PublicNav'
 import PublicFooter from '@/components/public/PublicFooter'
-import { IMG } from '@/assets/images'
+import nitSod1 from '@/assets/programmes/nit-sod-1.jpg'
+import nitSod2 from '@/assets/programmes/nit-sod-2.jpg'
+import nitSod3 from '@/assets/programmes/nit-sod-3.jpg'
+import nitSod4 from '@/assets/programmes/nit-sod-4.jpg'
+import auto1 from '@/assets/programmes/auto-1.jpg'
+import auto2 from '@/assets/programmes/auto-2.jpg'
+import galleryAuto1 from '@/assets/programmes/gallery-auto-1.jpg'
+import galleryAuto2 from '@/assets/programmes/gallery-auto-2.jpg'
+import galleryAuto3 from '@/assets/programmes/gallery-auto-3.jpg'
+import galleryAuto4 from '@/assets/programmes/gallery-auto-4.jpg'
+import fbo1 from '@/assets/programmes/fbo-1.jpg'
+import fbo2 from '@/assets/programmes/fbo-2.jpg'
+import galleryFood1 from '@/assets/programmes/gallery-food-1.jpg'
+import galleryFood2 from '@/assets/programmes/gallery-food-2.jpg'
+import galleryFood3 from '@/assets/programmes/gallery-food-3.jpg'
+import galleryFood4 from '@/assets/programmes/gallery-food-4.jpg'
+import galleryFood5 from '@/assets/programmes/gallery-food-5.jpg'
+import galleryFood6 from '@/assets/programmes/gallery-food-6.jpg'
+import galleryCampus from '@/assets/programmes/gallery-campus.jpg'
 
-const CATS = ['All', 'Campus', 'Students', 'Workshops', 'Classrooms', 'Events', 'Sports']
+const CATS = [
+  'All',
+  'ICT & Networking',
+  'Software Development',
+  'Automobile Technology',
+  'Food & Beverage',
+  'Culinary Arts',
+  'Campus Life',
+]
 
-const ITEMS = IMG.gallery.map((src, i) => ({
-  id:    i,
-  src,
-  cat:   CATS[1 + (i % (CATS.length - 1))],
-  alt:   `MTC gallery photo ${i + 1}`,
-  tall:  i % 7 === 0 || i % 11 === 0,
-}))
+// Real MTC photographs, classified by department
+const RAW = [
+  { src: nitSod1,       cat: 'ICT & Networking',      alt: 'Networking & Internet Technology students' },
+  { src: nitSod2,       cat: 'Software Development',  alt: 'Software Development students at work' },
+  { src: nitSod3,       cat: 'Software Development',  alt: 'Programming practical session' },
+  { src: nitSod4,       cat: 'ICT & Networking',      alt: 'Networking laboratory' },
+  { src: auto1,         cat: 'Automobile Technology', alt: 'Automobile workshop training' },
+  { src: auto2,          cat: 'Automobile Technology', alt: 'Vehicle mechanics practical' },
+  { src: galleryAuto1,   cat: 'Automobile Technology', alt: 'Engine maintenance session' },
+  { src: galleryAuto2,   cat: 'Automobile Technology', alt: 'Automobile workshop activity' },
+  { src: galleryAuto3,   cat: 'Automobile Technology', alt: 'Vehicle diagnostics training' },
+  { src: galleryAuto4,   cat: 'Automobile Technology', alt: 'Automotive practical training' },
+  { src: fbo1,           cat: 'Food & Beverage',       alt: 'Food & Beverage Operations training' },
+  { src: galleryFood1,   cat: 'Food & Beverage',       alt: 'Food & Beverage practical class' },
+  { src: galleryFood2,   cat: 'Food & Beverage',       alt: 'Catering practice' },
+  { src: galleryFood4,   cat: 'Food & Beverage',       alt: 'Hospitality training session' },
+  { src: galleryFood5,   cat: 'Food & Beverage',       alt: 'Food production practical' },
+  { src: fbo2,           cat: 'Culinary Arts',         alt: 'Culinary Arts students' },
+  { src: galleryFood3,   cat: 'Culinary Arts',         alt: 'Professional cooking class' },
+  { src: galleryFood6,   cat: 'Culinary Arts',         alt: 'Kitchen management training' },
+  { src: galleryCampus,  cat: 'Campus Life',            alt: 'MTC campus' },
+]
+
+const ITEMS = RAW.map((r, i) => ({ id: i, tall: i % 7 === 0, ...r }))
 
 function LightBox({ item, items, onClose }) {
   const [current, setCurrent] = useState(items.findIndex(x => x.id === item.id))
@@ -119,8 +162,7 @@ export default function GalleryPage() {
           </div>
 
           <p className="text-xs text-charcoal-muted text-center italic mt-8">
-            These images are placeholder photography. Actual MTC photographs will replace them
-            after submission with appropriate consent and approval from school management.
+            Real photographs from MTC workshops, laboratories and campus life.
           </p>
         </div>
       </section>
