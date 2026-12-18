@@ -1,4 +1,5 @@
 from rest_framework.routers import DefaultRouter
+from django.urls import path
 from .views import (
     AcademicYearViewSet, ProgrammeViewSet, ProgrammeLevelViewSet, LevelViewSet,
     ClassDefinitionViewSet,
@@ -10,6 +11,7 @@ from .views import (
     SubjectMarkRecordViewSet,
     ClassResultsViewSet,
     TermViewSet, ReportCardViewSet,
+    public_report_by_token,
 )
 
 router = DefaultRouter()
@@ -34,4 +36,7 @@ router.register('class-results',       ClassResultsViewSet,       basename='clas
 router.register('terms',               TermViewSet,               basename='term')
 router.register('report-card',         ReportCardViewSet,         basename='report-card')
 
-urlpatterns = router.urls
+urlpatterns = router.urls + [
+    # Public — no auth — parent views report via SMS link
+    path('report-by-token/<uuid:token>/', public_report_by_token, name='report-by-token'),
+]

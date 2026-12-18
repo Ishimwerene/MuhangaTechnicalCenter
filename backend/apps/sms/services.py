@@ -17,14 +17,23 @@ def _get_active_template() -> SMSTemplate:
     return SMSTemplate.objects.filter(is_active=True).order_by('-created_at').first()
 
 
+def _get_report_link(student_id: int, class_id: int) -> str:
+    """Generate a public report card link for a student."""
+    from apps.academic.models import ReportToken
+    site_url = getattr(settings, 'SITE_URL', 'https://mtc-site.com').rstrip('/')
+    token_obj = ReportToken.get_or_create_for(student_id, class_id)
+    return f'{site_url}/report/{token_obj.token}'
+
+
 def build_message(template: SMSTemplate, student_name: str, class_name: str,
-                  mark: float, position: int) -> str:
+                  mark: float, position: int, report_link: str = '') -> str:
     return (
         template.body
         .replace('{STUDENT_NAME}', student_name)
         .replace('{CLASS_NAME}',   class_name)
         .replace('{MARK}',         str(int(mark)))
         .replace('{POSITION}',     str(position))
+        .replace('{REPORT_LINK}',  report_link)
         .replace('{SCHOOL_PHONE}', getattr(settings, 'SCHOOL_PHONE', ''))
         .replace('{SCHOOL_EMAIL}', getattr(settings, 'SCHOOL_EMAIL', ''))
     )
@@ -293,6 +302,7 @@ def send_class_total_sms(class_id: int, student_ids: list, sent_by, force: bool 
             class_name=class_label,
             mark=int(total),
             position=pos,
+            report_link=_get_report_link(student_id, class_id),
         )
 
         # Find or create a summary assessment for this class

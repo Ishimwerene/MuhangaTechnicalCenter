@@ -10,6 +10,7 @@ import NewsPage       from '@/pages/public/NewsPage'
 import GalleryPage    from '@/pages/public/GalleryPage'
 import ContactPage    from '@/pages/public/ContactPage'
 import SchoolLifePage from '@/pages/public/SchoolLifePage'
+import PublicReportCard from '@/pages/public/PublicReportCard'
 
 // ── Auth ──────────────────────────────────────────────────────
 import StaffLogin     from '@/pages/StaffLogin'
@@ -59,6 +60,7 @@ export default function App() {
       <Route path="/gallery"     element={<GalleryPage />} />
       <Route path="/contact"     element={<ContactPage />} />
       <Route path="/school-life" element={<SchoolLifePage />} />
+      <Route path="/report/:token" element={<PublicReportCard />} />
 
       {/* ── Staff login ── */}
       <Route path="/MTCstaff-login" element={<StaffLogin />} />

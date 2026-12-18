@@ -1,5 +1,6 @@
 from rest_framework import viewsets, status
-from rest_framework.decorators import action
+from rest_framework.decorators import action, api_view, permission_classes as drf_permission_classes
+from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404
@@ -2385,3 +2386,95 @@ def _get_decision(annual_pct):
     if annual_pct is None:
         return None
     return 'C' if annual_pct >= 50 else 'NYC'
+
+
+# Public report card by token (no auth required)
+@api_view(['GET'])
+@drf_permission_classes([AllowAny])
+def public_report_by_token(request, token):
+    """Parent opens SMS link to see student report without login."""
+    from .models import ReportToken, SubjectAssignment, SubjectMarkRecord, Term, Enrolment, TeacherClass
+    try:
+        rt = ReportToken.objects.select_related(
+            'student', 'class_def__academic_year',
+            'class_def__programme', 'class_def__level'
+        ).get(token=token)
+    except ReportToken.DoesNotExist:
+        return Response({'detail': 'Report link not found.'}, status=404)
+
+    student   = rt.student
+    class_def = rt.class_def
+
+    ct = TeacherClass.objects.filter(class_def=class_def, is_class_teacher=True).select_related('teacher__user').first()
+    class_teacher_name = ct.teacher.user.full_name if ct else ''
+
+    all_terms   = list(Term.objects.filter(academic_year=class_def.academic_year).order_by('number'))
+    assignments = list(SubjectAssignment.objects.filter(class_def=class_def).select_related('subject','teacher__user').order_by('subject__name'))
+    all_records = SubjectMarkRecord.objects.filter(
+        student=student, subject_assignment__class_def=class_def
+    ).select_related('term', 'subject_assignment__subject')
+
+    record_index = {}
+    for r in all_records:
+        tn = r.term.number if r.term else 1
+        record_index[(r.subject_assignment_id, tn)] = r
+
+    submitted = ['cat_submitted','exam_draft','exam_submitted','approved','published']
+    subject_rows = []
+    for a in assignments:
+        td = {}
+        for t in all_terms:
+            rec = record_index.get((a.id, t.number))
+            if rec and rec.status in submitted:
+                td[t.number] = {
+                    'formative':     float(rec.cat_mark)        if rec.cat_mark        is not None else None,
+                    'integrated':    float(rec.integrated_mark) if rec.integrated_mark is not None else None,
+                    'comprehensive': float(rec.exam_mark)       if rec.exam_mark       is not None else None,
+                    'average':       float(rec.total_on_100)    if rec.total_on_100    is not None else None,
+                    'cat_max':       rec.cat_max,
+                    'exam_max':      rec.exam_max,
+                }
+            else:
+                td[t.number] = None
+        avgs = [td[t.number]['average'] for t in all_terms if td.get(t.number) and td[t.number]['average'] is not None]
+        annual = round(sum(avgs)/len(avgs), 2) if len(avgs) == 3 else None
+        subject_rows.append({
+            'subject_name': a.subject.name, 'subject_code': a.subject.code,
+            'subject_max':  a.cat_max, 'terms': td,
+            'annual_avg':   annual, 'decision': _get_decision(annual),
+        })
+
+    total_subjects = len(assignments)
+    class_max = total_subjects * 100
+    term_totals = {}
+    for t in all_terms:
+        avgs2 = [row['terms'][t.number]['average'] for row in subject_rows if row['terms'].get(t.number) and row['terms'][t.number]['average'] is not None]
+        pts = round(sum(avgs2), 2) if avgs2 else None
+        pct = round(pts / class_max * 100, 2) if pts is not None and class_max > 0 else None
+        term_totals[t.number] = {'total_points': pts, 'class_max': class_max, 'percentage': pct, 'position': None}
+
+    total_students = Enrolment.objects.filter(class_def=class_def, status='active').count()
+
+    return Response({
+        'student': {
+            'id': student.id, 'full_name': student.full_name,
+            'student_number': student.student_number, 'gender': student.gender,
+        },
+        'class': {
+            'label': class_def.label, 'programme_name': class_def.programme.name,
+            'programme_code': class_def.programme.code, 'level_code': class_def.level.code,
+            'year_label': class_def.academic_year.label, 'class_teacher': class_teacher_name,
+            'total_students': total_students,
+        },
+        'terms':   [{'number': t.number, 'label': t.label, 'status': t.status} for t in all_terms],
+        'subjects': subject_rows,
+        'term_totals': term_totals,
+        'annual_total_points': 0,
+        'annual_class_max': class_max,
+        'annual_percentage': None,
+        'position': None,
+        'total_students': total_students,
+        'show_annual': True,
+        'report_term': 3,
+        'is_public': True,
+    })

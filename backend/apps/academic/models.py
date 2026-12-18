@@ -1,6 +1,7 @@
 from django.db import models
 from django.conf import settings
 from django.core.exceptions import ValidationError
+import uuid
 
 
 # ─────────────────────────────────────────────────────────────
@@ -619,3 +620,31 @@ class MarkComponent(models.Model):
 
     def __str__(self):
         return f'{self.mark.student} – {self.component}: {self.score}/{self.out_of}'
+
+# -------------------------------------------------------------
+# REPORT TOKEN  (public link for parent to view report card)
+# -------------------------------------------------------------
+class ReportToken(models.Model):
+    """
+    A secure token that lets a parent open a student's report card
+    without logging in. Generated when SMS is sent.
+    """
+    token       = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    student     = models.ForeignKey('Student',         on_delete=models.CASCADE, related_name='report_tokens')
+    class_def   = models.ForeignKey('ClassDefinition', on_delete=models.CASCADE)
+    created_at  = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'report_token'
+        unique_together = ('student', 'class_def')
+
+    def __str__(self):
+        return f'Report token: {self.student} / {self.class_def}'
+
+    @classmethod
+    def get_or_create_for(cls, student_id, class_id):
+        obj, _ = cls.objects.get_or_create(
+            student_id=student_id,
+            class_def_id=class_id,
+        )
+        return obj
