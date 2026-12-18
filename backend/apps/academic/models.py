@@ -484,7 +484,7 @@ class SubjectMarkRecord(models.Model):
 
     class Meta:
         db_table = 'subject_mark_record'
-        unique_together = ('subject_assignment', 'student')
+        unique_together = ('subject_assignment', 'student', 'term')   # one record per student per subject per term
 
     def __str__(self):
         return f'{self.student} – {self.subject_assignment.subject.name}'

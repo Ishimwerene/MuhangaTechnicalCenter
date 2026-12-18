@@ -12,9 +12,12 @@ import clsx from 'clsx'
 import logoUrl from '@/assets/mtc-shield-logo.png'
 
 // ── API ────────────────────────────────────────────────────────
-const getReport    = (sid, cid) => api.get('/academic/report-card/student/', { params: { student_id: sid, class_id: cid } })
+const getReport    = (sid, cid, termNum) => api.get('/academic/report-card/student/', {
+  params: { student_id: sid, class_id: cid, term_number: termNum }
+})
 const getClasses   = ()         => api.get('/academic/classes/')
 const getEnrolments= (cid)      => api.get('/academic/enrolments/', { params: { class_id: cid, status: 'active' } })
+const getTerms     = (yearId)   => api.get('/academic/terms/', { params: { year_id: yearId } })
 
 // ── Helpers ────────────────────────────────────────────────────
 function fmt(val) {
@@ -72,7 +75,7 @@ function ReportCardPrint({ data }) {
   const {
     student, class: cls, terms, subjects,
     term_totals, annual_percentage, annual_total_points, annual_class_max,
-    position, total_students,
+    position, total_students, report_term, show_annual,
   } = data
 
   const tdStyle = { padding: '2px 4px', fontSize: '8px' }
@@ -153,19 +156,25 @@ function ReportCardPrint({ data }) {
                 {t.label.toUpperCase()}
               </th>
             ))}
-            <th colSpan={4}
-              style={{ border: '1px solid black', padding: '2px', textAlign: 'center', backgroundColor: '#d0d0d0', fontSize: '8px' }}>
-              ANNUAL
-            </th>
+            {show_annual && (
+              <th colSpan={4}
+                style={{ border: '1px solid black', padding: '2px', textAlign: 'center', backgroundColor: '#d0d0d0', fontSize: '8px' }}>
+                ANNUAL
+              </th>
+            )}
           </tr>
           <tr>
             {terms.map(t => (
               <TermHeaders key={t.number} />
             ))}
-            <RotTh>Annual<br />Average</RotTh>
-            <RotTh>Annual<br />%</RotTh>
-            <RotTh>Re-<br />Assess</RotTh>
-            <RotTh>Decision</RotTh>
+            {show_annual && (
+              <>
+                <RotTh>Annual<br />Average</RotTh>
+                <RotTh>Annual<br />%</RotTh>
+                <RotTh>Re-<br />Assess</RotTh>
+                <RotTh>Decision</RotTh>
+              </>
+            )}
           </tr>
         </thead>
         <tbody>
@@ -183,43 +192,47 @@ function ReportCardPrint({ data }) {
               {terms.map(t => (
                 <TermCells key={t.number} td={s.terms[t.number]} />
               ))}
-              {/* Annual */}
-              <td style={{ border: '1px solid black', padding: '2px 1px', textAlign: 'center', fontWeight: '600' }}>
-                {s.annual_avg != null ? fmt(s.annual_avg) : ''}
-              </td>
-              <td style={{ border: '1px solid black', padding: '2px 1px', textAlign: 'center' }}>
-                {s.annual_avg != null ? s.annual_avg.toFixed(0) : ''}
-              </td>
-              <td style={{ border: '1px solid black', padding: '2px 1px', textAlign: 'center' }}></td>
-              <td style={{
-                border: '1px solid black', padding: '2px 1px', textAlign: 'center', fontWeight: 'bold',
-                color: decision(s.annual_avg) === 'C' ? '#1a7a3c' : decision(s.annual_avg) === 'NYC' ? '#c0392b' : 'black',
-              }}>
-                {decision(s.annual_avg)}
-              </td>
+              {/* Annual — only show when all 3 terms done */}
+              {show_annual && (
+                <>
+                  <td style={{ border: '1px solid black', padding: '2px 1px', textAlign: 'center', fontWeight: '600' }}>
+                    {s.annual_avg != null ? fmt(s.annual_avg) : ''}
+                  </td>
+                  <td style={{ border: '1px solid black', padding: '2px 1px', textAlign: 'center' }}>
+                    {s.annual_avg != null ? s.annual_avg.toFixed(0) : ''}
+                  </td>
+                  <td style={{ border: '1px solid black', padding: '2px 1px', textAlign: 'center' }}></td>
+                  <td style={{
+                    border: '1px solid black', padding: '2px 1px', textAlign: 'center', fontWeight: 'bold',
+                    color: decision(s.annual_avg) === 'C' ? '#1a7a3c' : decision(s.annual_avg) === 'NYC' ? '#c0392b' : 'black',
+                  }}>
+                    {decision(s.annual_avg)}
+                  </td>
+                </>
+              )}
             </tr>
           ))}
 
           {/* TOTAL WEIGHTS */}
-          <SummaryRow label="Total Weights of assessed modules:" terms={terms}
+          <SummaryRow label="Total Weights of assessed modules:" terms={terms} showAnnual={show_annual}
             getTermVal={t => term_totals[t.number]?.total_points ?? '—'}
             annualVal={annual_total_points} bold />
 
           {/* TOTAL */}
-          <SummaryRow label="TOTAL:" terms={terms}
+          <SummaryRow label="TOTAL:" terms={terms} showAnnual={show_annual}
             getTermVal={t => term_totals[t.number]?.total_points != null
               ? `${term_totals[t.number].total_points}/${term_totals[t.number].class_max}` : '—'}
             annualVal={`${annual_total_points}/${annual_class_max}`} bold />
 
           {/* PERCENTAGE */}
-          <SummaryRow label="PERCENTAGE:" terms={terms}
+          <SummaryRow label="PERCENTAGE:" terms={terms} showAnnual={show_annual}
             getTermVal={t => term_totals[t.number]?.percentage != null
               ? `${term_totals[t.number].percentage.toFixed(2)}%` : '—'}
             annualVal={annual_percentage != null ? `${annual_percentage.toFixed(2)}%` : '—'}
             bold highlight />
 
-          {/* POSITION ← the key new row */}
-          <SummaryRow label="POSITION:" terms={terms}
+          {/* POSITION */}
+          <SummaryRow label="POSITION:" terms={terms} showAnnual={show_annual}
             getTermVal={t => term_totals[t.number]?.position != null
               ? `${ordinal(term_totals[t.number].position)}/${total_students}` : '—'}
             annualVal={position != null ? `${ordinal(position)}/${total_students}` : '—'}
@@ -286,8 +299,8 @@ function TermHeaders() {
   )
 }
 
-// ── Summary row (Totals, %, Position) ─────────────────────────
-function SummaryRow({ label, terms, getTermVal, annualVal, bold, highlight }) {
+// ── Summary row (Totals, %, Position) — hides Annual when show_annual=false ──
+function SummaryRow({ label, terms, getTermVal, annualVal, bold, highlight, showAnnual }) {
   const bg = highlight ? '#e8e8e8' : '#f0f0f0'
   const fw = bold ? 'bold' : 'normal'
   return (
@@ -300,9 +313,11 @@ function SummaryRow({ label, terms, getTermVal, annualVal, bold, highlight }) {
           {getTermVal(t)}
         </td>
       ))}
-      <td colSpan={4} style={{ border: '1px solid black', padding: '2px 4px', textAlign: 'center', fontSize: highlight ? '10px' : '8px', fontWeight: 'bold' }}>
-        {annualVal}
-      </td>
+      {showAnnual && (
+        <td colSpan={4} style={{ border: '1px solid black', padding: '2px 4px', textAlign: 'center', fontSize: highlight ? '10px' : '8px', fontWeight: 'bold' }}>
+          {annualVal}
+        </td>
+      )}
     </tr>
   )
 }
@@ -310,11 +325,28 @@ function SummaryRow({ label, terms, getTermVal, annualVal, bold, highlight }) {
 // ── Class selector → student selector ─────────────────────────
 function ReportSelector({ onSelect }) {
   const [selectedClass, setSelectedClass] = useState(null)
+  const [selectedTerm,  setSelectedTerm]  = useState(1)   // default Term 1
 
   const { data: classesData, isLoading: loadingClasses } = useQuery({
     queryKey: ['classes-report'], queryFn: getClasses,
   })
   const classes = classesData?.data?.results || classesData?.data || []
+
+  // Get open year to fetch terms
+  const { data: termsData } = useQuery({
+    queryKey: ['terms-report'],
+    queryFn:  () => api.get('/academic/terms/'),
+  })
+  const allTerms = (termsData?.data?.results || termsData?.data || []).filter(t =>
+    classes.some(c => c.year_label === (termsData?.data?.results || termsData?.data || [])
+      .find(x => x.id === t.academic_year)?.label)
+  )
+  // Simpler: just show 1,2,3 — backend handles the rest
+  const termOptions = [
+    { number: 1, label: '1st Term Report' },
+    { number: 2, label: '2nd Term Report' },
+    { number: 3, label: '3rd Term Report (Annual)' },
+  ]
 
   const { data: enrolData, isLoading: loadingStudents } = useQuery({
     queryKey: ['enrol-report', selectedClass?.id],
@@ -332,6 +364,28 @@ function ReportSelector({ onSelect }) {
             <p className="page-subtitle">Generate and print official Learner Assessment Reports</p>
           </div>
         </div>
+
+        {/* Term selector */}
+        <div className="card p-4">
+          <div className="text-sm font-semibold text-slate-600 mb-3">Select Term</div>
+          <div className="flex gap-3 flex-wrap">
+            {termOptions.map(t => (
+              <button key={t.number} onClick={() => setSelectedTerm(t.number)}
+                className={clsx('px-4 py-2 rounded-xl text-sm font-semibold border-2 transition-colors',
+                  selectedTerm === t.number
+                    ? 'bg-navy text-white border-navy'
+                    : 'bg-white text-slate-600 border-slate-200 hover:border-navy hover:text-navy')}>
+                {t.label}
+              </button>
+            ))}
+          </div>
+          <p className="text-xs text-slate-400 mt-2">
+            {selectedTerm === 1 && 'Shows 1st Term marks only. Annual column is blank.'}
+            {selectedTerm === 2 && 'Shows 1st and 2nd Term marks. Annual column is blank.'}
+            {selectedTerm === 3 && 'Shows all 3 terms + Annual average, percentage and position.'}
+          </p>
+        </div>
+
         <div className="alert-info flex gap-2">
           <AlertCircle size={15} className="text-blue-500 flex-shrink-0 mt-0.5" />
           <span className="text-sm">Select a class, then click a student to view their report card.</span>
@@ -370,8 +424,21 @@ function ReportSelector({ onSelect }) {
           </button>
           <div>
             <h1 className="page-title">Report Cards — {selectedClass.label}</h1>
-            <p className="page-subtitle">{enrolments.length} students</p>
+            <p className="page-subtitle">
+              {selectedTerm === 1 ? '1st Term' : selectedTerm === 2 ? '2nd Term' : '3rd Term (Annual)'} ·{' '}
+              {enrolments.length} students
+            </p>
           </div>
+        </div>
+        {/* Change term without going back */}
+        <div className="flex border border-slate-200 rounded-lg overflow-hidden text-sm font-semibold">
+          {[1,2,3].map(n => (
+            <button key={n} onClick={() => setSelectedTerm(n)}
+              className={clsx('px-3 py-1.5 transition-colors',
+                selectedTerm === n ? 'bg-navy text-white' : 'bg-white text-slate-500 hover:bg-slate-50')}>
+              {n === 1 ? '1st' : n === 2 ? '2nd' : '3rd'}
+            </button>
+          ))}
         </div>
       </div>
 
@@ -398,7 +465,7 @@ function ReportSelector({ onSelect }) {
                   </td>
                   <td>
                     <button
-                      onClick={() => onSelect(e.student, selectedClass.id, e.student_name)}
+                      onClick={() => onSelect(e.student, selectedClass.id, e.student_name, selectedTerm)}
                       className="btn-primary btn-sm flex items-center gap-1.5">
                       <Printer size={12} /> View Report
                     </button>
@@ -418,17 +485,17 @@ function ReportSelector({ onSelect }) {
 
 // ── Main page ──────────────────────────────────────────────────
 export default function ReportCard() {
-  const [params, setParams] = useState(null)
+  const [params, setParams] = useState(null)   // { studentId, classId, studentName, termNumber }
 
   const { data, isLoading, error } = useQuery({
-    queryKey: ['report-card', params?.studentId, params?.classId],
-    queryFn:  () => getReport(params.studentId, params.classId),
+    queryKey: ['report-card', params?.studentId, params?.classId, params?.termNumber],
+    queryFn:  () => getReport(params.studentId, params.classId, params.termNumber),
     enabled:  !!params,
   })
   const reportData = data?.data
 
   if (!params) {
-    return <ReportSelector onSelect={(sid, cid, name) => setParams({ studentId: sid, classId: cid, studentName: name })} />
+    return <ReportSelector onSelect={(sid, cid, name, termNum) => setParams({ studentId: sid, classId: cid, studentName: name, termNumber: termNum })} />
   }
 
   return (
@@ -441,12 +508,27 @@ export default function ReportCard() {
           </button>
           <div>
             <h1 className="page-title">Report Card — {params.studentName}</h1>
-            <p className="page-subtitle">Learner Assessment Report</p>
+            <p className="page-subtitle">
+              {params.termNumber === 1 ? '1st Term' : params.termNumber === 2 ? '2nd Term' : '3rd Term'} Report
+            </p>
           </div>
         </div>
-        <button onClick={() => window.print()} className="btn-primary flex items-center gap-2">
-          <Printer size={15} /> Print / Save PDF
-        </button>
+        <div className="flex gap-2">
+          {/* Term selector */}
+          <div className="flex border border-slate-200 rounded-lg overflow-hidden text-sm font-semibold">
+            {[1,2,3].map(n => (
+              <button key={n}
+                onClick={() => setParams(p => ({ ...p, termNumber: n }))}
+                className={clsx('px-3 py-1.5 transition-colors',
+                  params.termNumber === n ? 'bg-navy text-white' : 'bg-white text-slate-500 hover:bg-slate-50')}>
+                {n === 1 ? '1st' : n === 2 ? '2nd' : '3rd'} Term
+              </button>
+            ))}
+          </div>
+          <button onClick={() => window.print()} className="btn-primary flex items-center gap-2">
+            <Printer size={15} /> Print / Save PDF
+          </button>
+        </div>
       </div>
 
       {isLoading ? (

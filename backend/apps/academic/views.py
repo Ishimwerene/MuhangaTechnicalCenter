@@ -841,9 +841,12 @@ class SubjectMarkRecordViewSet(viewsets.ModelViewSet):
         assignment_id = self.request.query_params.get('assignment')
         class_id      = self.request.query_params.get('class_def')
         student_id    = self.request.query_params.get('student')
+        term_id       = self.request.query_params.get('term')   # optional term filter
 
         if assignment_id:
             qs = qs.filter(subject_assignment_id=assignment_id)
+        if term_id:
+            qs = qs.filter(term_id=term_id)
         if class_id:
             qs = qs.filter(subject_assignment__class_def_id=class_id)
         if student_id:
@@ -868,6 +871,15 @@ class SubjectMarkRecordViewSet(viewsets.ModelViewSet):
         if request.user.is_teacher and a.teacher.user != request.user:
             return None, Response({'detail': 'Not your assignment.'}, status=403)
         return a, None
+
+    # ── Helper: get currently open term for a class ───────────────
+    def _get_open_term(self, class_def):
+        """Return the open Term for the class's academic year, or None."""
+        from .models import Term
+        return Term.objects.filter(
+            academic_year=class_def.academic_year,
+            status='open'
+        ).first()
 
     # ── Helper: upsert a single record ───────────────────────────
     def _upsert_record(self, assignment, student_id, cat_mark=None, cat_att=None,
@@ -928,6 +940,10 @@ class SubjectMarkRecordViewSet(viewsets.ModelViewSet):
             return Response({'detail': 'These marks are published and locked. Ask admin to unpublish before editing.'}, status=403)
 
         subject_max = assignment.cat_max
+        # Get the currently open term — marks are always saved to the open term
+        current_term = self._get_open_term(assignment.class_def)
+        if not current_term:
+            return Response({'detail': 'No term is currently open. Ask admin to open a term first.'}, status=400)
 
         # Validate first (using authoritative subject_max)
         errors = []
@@ -957,6 +973,7 @@ class SubjectMarkRecordViewSet(viewsets.ModelViewSet):
                 obj, _ = SubjectMarkRecord.objects.get_or_create(
                     subject_assignment=assignment,
                     student_id=sid,
+                    term=current_term,
                     defaults={
                         'entered_by':     request.user,
                         'cat_max':        subject_max,
@@ -997,6 +1014,9 @@ class SubjectMarkRecordViewSet(viewsets.ModelViewSet):
             return Response({'detail': 'These marks are published and locked. Ask admin to unpublish before editing.'}, status=403)
 
         subject_max = assignment.cat_max
+        current_term = self._get_open_term(assignment.class_def)
+        if not current_term:
+            return Response({'detail': 'No term is currently open. Ask admin to open a term first.'}, status=400)
 
         errors = []
         for rec in records_data:
@@ -1024,10 +1044,21 @@ class SubjectMarkRecordViewSet(viewsets.ModelViewSet):
 
                 try:
                     obj = SubjectMarkRecord.objects.get(
-                        subject_assignment=assignment, student_id=sid
+                        subject_assignment=assignment, student_id=sid, term=current_term
                     )
                 except SubjectMarkRecord.DoesNotExist:
-                    continue  # CAT must be saved first
+                    # Create a new record for this term if it doesn't exist yet
+                    obj = SubjectMarkRecord.objects.create(
+                        subject_assignment=assignment,
+                        student_id=sid,
+                        term=current_term,
+                        entered_by=request.user,
+                        cat_max=subject_max,
+                        exam_max=subject_max,
+                        cat_attendance='not_entered',
+                        exam_attendance='not_entered',
+                        status=SubjectMarkRecord.STATUS_CAT_DRAFT,
+                    )
 
                 obj.exam_mark        = exam_mark
                 obj.exam_max         = subject_max
@@ -1072,6 +1103,9 @@ class SubjectMarkRecordViewSet(viewsets.ModelViewSet):
             return Response({'detail': 'These marks are published and locked. Ask admin to unpublish before editing.'}, status=403)
 
         subject_max = assignment.cat_max  # authoritative
+        current_term = self._get_open_term(assignment.class_def)
+        if not current_term:
+            return Response({'detail': 'No term is currently open. Ask admin to open a term first.'}, status=400)
 
         # Validate
         mark_val = None
@@ -1092,6 +1126,7 @@ class SubjectMarkRecordViewSet(viewsets.ModelViewSet):
             obj, _ = SubjectMarkRecord.objects.get_or_create(
                 subject_assignment=assignment,
                 student_id=student_id,
+                term=current_term,
                 defaults={
                     'entered_by':     request.user,
                     'cat_max':        subject_max,
@@ -2082,8 +2117,14 @@ class ReportCardViewSet(viewsets.ViewSet):
 
     @action(detail=False, methods=['get'], url_path='student')
     def student_report(self, request):
-        student_id = request.query_params.get('student_id')
-        class_id   = request.query_params.get('class_id')
+        student_id  = request.query_params.get('student_id')
+        class_id    = request.query_params.get('class_id')
+        # term_number: 1, 2, or 3 — which term's report to generate
+        # If not provided, defaults to the highest open/closed term that has marks
+        term_number = request.query_params.get('term_number')
+        if term_number:
+            term_number = int(term_number)
+
         if not student_id or not class_id:
             return Response({'detail': 'student_id and class_id are required.'}, status=400)
 
@@ -2106,10 +2147,23 @@ class ReportCardViewSet(viewsets.ViewSet):
             if class_teacher_assignment else ''
         )
 
-        # All terms for this year
-        terms = list(Term.objects.filter(
+        # All terms for this year (1, 2, 3)
+        all_terms = list(Term.objects.filter(
             academic_year=class_def.academic_year
         ).order_by('number'))
+
+        # Determine which terms to show on the report:
+        # - If term_number=1: show only Term 1 column, Annual is blank
+        # - If term_number=2: show Term 1 + Term 2, Annual is blank
+        # - If term_number=3: show all 3 terms + Annual
+        # Default: show up to the term_number requested (or all if not specified)
+        if term_number:
+            terms_to_show = [t for t in all_terms if t.number <= term_number]
+            report_term   = term_number
+        else:
+            # Auto: show all terms that have any marks for this student
+            terms_to_show = all_terms
+            report_term   = max([t.number for t in all_terms] or [1])
 
         # All subject assignments for this class
         assignments = list(SubjectAssignment.objects.filter(
@@ -2130,11 +2184,11 @@ class ReportCardViewSet(viewsets.ViewSet):
 
         submitted_statuses = ['cat_submitted','exam_draft','exam_submitted','approved','published']
 
-        # Build subject rows
+        # Build subject rows — only for terms_to_show
         subject_rows = []
         for a in assignments:
             term_data = {}
-            for t in terms:
+            for t in terms_to_show:
                 rec = record_index.get((a.id, t.number))
                 if rec and rec.status in submitted_statuses:
                     term_data[t.number] = {
@@ -2150,13 +2204,13 @@ class ReportCardViewSet(viewsets.ViewSet):
                 else:
                     term_data[t.number] = None
 
-            # Annual average = average of term averages that have data
+            # Annual average only if report_term == 3 (all terms done)
             term_avgs = [
                 term_data[t.number]['average']
-                for t in terms
+                for t in terms_to_show
                 if term_data.get(t.number) and term_data[t.number]['average'] is not None
             ]
-            annual_avg = round(sum(term_avgs) / len(term_avgs), 2) if term_avgs else None
+            annual_avg = round(sum(term_avgs) / len(term_avgs), 2) if (term_avgs and report_term == 3) else None
 
             subject_rows.append({
                 'assignment_id': a.id,
@@ -2166,22 +2220,20 @@ class ReportCardViewSet(viewsets.ViewSet):
                 'teacher_name':  a.teacher.user.full_name,
                 'terms':         term_data,
                 'annual_avg':    annual_avg,
-                'annual_pct':    annual_avg,   # already /100
+                'annual_pct':    annual_avg,
                 'decision':      _get_decision(annual_avg),
             })
 
-        # Per-term totals (sum of averages across all subjects)
+        # Per-term totals — only for terms_to_show
         total_subjects = len(assignments)
         class_max_per_term = total_subjects * 100
 
-        # Compute per-term position for this student vs all classmates
-        # For each term: get all students' total points in that term
         submitted_statuses = [
             'cat_submitted', 'exam_draft', 'exam_submitted', 'approved', 'published'
         ]
 
         term_totals = {}
-        for t in terms:
+        for t in terms_to_show:
             avgs = [
                 row['terms'][t.number]['average']
                 for row in subject_rows
@@ -2193,16 +2245,15 @@ class ReportCardViewSet(viewsets.ViewSet):
                 'total_points': round(total_pts, 2),
                 'class_max':    class_max_per_term,
                 'percentage':   pct,
-                'position':     None,  # filled below after we know all students' scores
+                'position':     None,
             }
 
-        # Compute per-term rankings across all classmates
-        # (expensive but accurate — cached by the query above)
+        # Per-term positions — only for terms_to_show
         all_enrolments_for_term = Enrolment.objects.filter(
             class_def=class_def, status='active'
         ).select_related('student')
 
-        for t in terms:
+        for t in terms_to_show:
             classmate_scores = []
             for e in all_enrolments_for_term:
                 t_recs = SubjectMarkRecord.objects.filter(
@@ -2229,43 +2280,41 @@ class ReportCardViewSet(viewsets.ViewSet):
             if this_student:
                 term_totals[t.number]['position'] = this_student['position']
 
-        # Annual totals
+        # Annual totals — only if all 3 terms
         all_annual_avgs = [row['annual_avg'] for row in subject_rows if row['annual_avg'] is not None]
-        annual_total_pts = sum(all_annual_avgs)
-        annual_pct       = round(annual_total_pts / class_max_per_term * 100, 2) if class_max_per_term > 0 else None
+        annual_total_pts = sum(all_annual_avgs) if report_term == 3 else 0
+        annual_pct = round(annual_total_pts / class_max_per_term * 100, 2) if (class_max_per_term > 0 and report_term == 3) else None
 
-        # ── Class ranking: compute position for this student ──────
-        # Get all active students in this class and their grand totals
+        # Annual position — only if all 3 terms
         all_enrolments = Enrolment.objects.filter(
             class_def=class_def, status='active'
         ).select_related('student')
         total_students_in_class = all_enrolments.count()
 
-        all_totals = []
-        for e in all_enrolments:
-            recs = SubjectMarkRecord.objects.filter(
-                student=e.student,
-                subject_assignment__class_def=class_def,
-                status__in=submitted_statuses,
-            )
-            rec_map = {r.subject_assignment_id: r for r in recs}
-            pts = sum(
-                float(rec_map[a.id].total_on_100) if a.id in rec_map and rec_map[a.id].total_on_100 else 0
-                for a in assignments
-            )
-            all_totals.append({'student_id': e.student_id, 'total': round(pts, 2)})
+        student_position = None
+        if report_term == 3:
+            all_totals = []
+            for e in all_enrolments:
+                recs = SubjectMarkRecord.objects.filter(
+                    student=e.student,
+                    subject_assignment__class_def=class_def,
+                    status__in=submitted_statuses,
+                )
+                rec_map = {r.subject_assignment_id: r for r in recs}
+                pts = sum(
+                    float(rec_map[a.id].total_on_100) if a.id in rec_map and rec_map[a.id].total_on_100 else 0
+                    for a in assignments
+                )
+                all_totals.append({'student_id': e.student_id, 'total': round(pts, 2)})
 
-        all_totals.sort(key=lambda x: x['total'], reverse=True)
-
-        # Assign positions (tied students share the same position)
-        pos = 1
-        for i, entry in enumerate(all_totals):
-            if i > 0 and entry['total'] < all_totals[i-1]['total']:
-                pos = i + 1
-            entry['position'] = pos
-
-        student_entry  = next((e for e in all_totals if e['student_id'] == student.id), None)
-        student_position = student_entry['position'] if student_entry else None
+            all_totals.sort(key=lambda x: x['total'], reverse=True)
+            pos = 1
+            for i, entry in enumerate(all_totals):
+                if i > 0 and entry['total'] < all_totals[i-1]['total']:
+                    pos = i + 1
+                entry['position'] = pos
+            student_entry = next((e for e in all_totals if e['student_id'] == student.id), None)
+            student_position = student_entry['position'] if student_entry else None
 
         # Guardian
         guardian_link = student.guardians.select_related('guardian').filter(
@@ -2292,8 +2341,10 @@ class ReportCardViewSet(viewsets.ViewSet):
             },
             'terms': [
                 {'number': t.number, 'label': t.label, 'status': t.status}
-                for t in terms
+                for t in terms_to_show
             ],
+            'report_term':         report_term,         # which term this report covers
+            'show_annual':         report_term == 3,    # only show annual when all 3 done
             'subjects':            subject_rows,
             'term_totals':         term_totals,
             'annual_total_points': round(annual_total_pts, 2),
