@@ -1,8 +1,17 @@
-import { ArrowRight, Target, Eye, Heart } from 'lucide-react'
+import { ArrowRight, Target } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import PublicNav from '@/components/public/PublicNav'
 import PublicFooter from '@/components/public/PublicFooter'
-import { IMG } from '@/assets/images'
+import schoolIntroReal from '@/assets/programmes/school-intro.jpg'
+import nitSod1 from '@/assets/programmes/nit-sod-1.jpg'
+import auto1 from '@/assets/programmes/auto-1.jpg'
+import galleryFood1 from '@/assets/programmes/gallery-food-1.jpg'
+import galleryCampus from '@/assets/programmes/gallery-campus.jpg'
+import galleryAuto2 from '@/assets/programmes/gallery-auto-2.jpg'
+import fbo1 from '@/assets/programmes/fbo-1.jpg'
+
+// Real MTC photographs only — no placeholder imagery on the public site
+const FACILITIES = [nitSod1, auto1, galleryFood1, galleryAuto2, fbo1, galleryCampus]
 
 function PageHero({ title, subtitle, bg = 'bg-navy' }) {
   return (
@@ -20,21 +29,7 @@ function PageHero({ title, subtitle, bg = 'bg-navy' }) {
   )
 }
 
-function Placeholder({ label, className = '', bg = 'bg-cream' }) {
-  return (
-    <div className={`flex items-center justify-center ${bg} ${className}`}>
-      <span className="text-xs text-gray-400 text-center px-4 leading-relaxed">[ {label} ]</span>
-    </div>
-  )
-}
-
 export default function AboutPage() {
-  const leadership = [
-    { name: '[Director Name]',  title: 'School Director',     note: 'Confirm name with MTC management', img: IMG.leadership },
-    { name: '[DOS Name]',       title: 'Director of Studies', note: 'Confirm name with MTC management', img: IMG.leadership },
-    { name: '[Dean Name]',      title: 'Dean of Students',    note: 'Confirm name with MTC management', img: IMG.leadership },
-  ]
-
   return (
     <div>
       <PublicNav />
@@ -61,80 +56,30 @@ export default function AboutPage() {
                 Construction, Automobile Technology, Food and Beverage Operations, Culinary Arts,
                 Masonry and Hairdressing.
               </p>
-              <div className="bg-amber-50 border-l-4 border-gold p-4 text-sm text-amber-800 italic">
-                Full school history, founder information and founding year will be published here
-                after confirmation from MTC management.
-              </div>
             </div>
             <div className="aspect-[4/3]">
-              <img src={IMG.schoolIntro} alt="MTC campus" className="w-full h-full object-cover" />
+              <img src={schoolIntroReal} alt="MTC students in class" className="w-full h-full object-cover" />
             </div>
           </div>
         </div>
       </section>
 
-      {/* Vision & Mission */}
+      {/* Mission */}
       <section id="vision" className="section bg-cream">
         <div className="site-container">
           <div className="text-center mb-12">
             <div className="w-12 h-1 bg-gold mx-auto mb-5" />
-            <h2 className="section-title mx-auto">Vision, Mission & Values</h2>
+            <h2 className="section-title mx-auto">Our Mission</h2>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {[
-              {
-                icon: Eye, label: 'Vision',
-                text: '[To be confirmed by MTC management — vision statement will be published here once approved.]',
-              },
-              {
-                icon: Target, label: 'Mission',
-                text: 'To equip students with practical technical skills, professional knowledge and personal values to become responsible contributors to Rwanda\'s economic and social development.',
-              },
-              {
-                icon: Heart, label: 'Core Values',
-                text: '[To be confirmed by MTC management — core values will be published here once approved.]',
-              },
-            ].map(({ icon: Icon, label, text }) => (
-              <div key={label} className="bg-white p-7">
-                <div className="w-12 h-12 bg-navy flex items-center justify-center mb-5">
-                  <Icon size={22} className="text-gold" />
-                </div>
-                <h3 className="font-display font-600 text-navy text-xl mb-3">{label}</h3>
-                <p className="text-sm text-charcoal-muted leading-relaxed">{text}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Leadership */}
-      <section id="leadership" className="section bg-white">
-        <div className="site-container">
-          <div className="mb-10">
-            <div className="w-12 h-1 bg-gold mb-5" />
-            <h2 className="section-title">School Leadership</h2>
-            <p className="section-subtitle">
-              Leadership names, photographs and biographies will be published after
-              confirmation and approval from MTC management.
+          <div className="max-w-3xl mx-auto bg-white p-8 text-center">
+            <div className="w-12 h-12 bg-navy flex items-center justify-center mx-auto mb-5">
+              <Target size={22} className="text-gold" />
+            </div>
+            <p className="body-lg text-navy leading-relaxed">
+              To equip students with practical technical skills, professional knowledge and
+              personal values to become responsible contributors to Rwanda's economic and
+              social development.
             </p>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {leadership.map((l, i) => (
-              <div key={i} className="bg-cream overflow-hidden">
-                <div className="aspect-[3/2] overflow-hidden">
-                  <img
-                    src={l.img}
-                    alt={l.title}
-                    className="w-full h-full object-cover object-top"
-                  />
-                </div>
-                <div className="p-5">
-                  <div className="font-display font-600 text-navy text-lg">{l.name}</div>
-                  <div className="text-gold text-sm font-semibold mt-0.5">{l.title}</div>
-                  <div className="text-xs text-charcoal-muted italic mt-2">{l.note}</div>
-                </div>
-              </div>
-            ))}
           </div>
         </div>
       </section>
@@ -150,8 +95,8 @@ export default function AboutPage() {
               and boarding infrastructure to support quality technical education.
             </p>
           </div>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            {IMG.facilities.map((src, i) => (
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+            {FACILITIES.map((src, i) => (
               <div key={i} className="aspect-square overflow-hidden group cursor-pointer">
                 <img
                   src={src}

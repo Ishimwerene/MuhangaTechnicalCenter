@@ -2,52 +2,58 @@ import { Link } from 'react-router-dom'
 import { ArrowRight, Cpu, Wifi, Building2, Car, UtensilsCrossed, Wrench, Scissors, BrickWall } from 'lucide-react'
 import PublicNav from '@/components/public/PublicNav'
 import PublicFooter from '@/components/public/PublicFooter'
-import { IMG } from '@/assets/images'
+import nitSod1 from '@/assets/programmes/nit-sod-1.jpg'
+import nitSod2 from '@/assets/programmes/nit-sod-2.jpg'
+import auto1 from '@/assets/programmes/auto-1.jpg'
+import fbo1 from '@/assets/programmes/fbo-1.jpg'
+import fbo2 from '@/assets/programmes/fbo-2.jpg'
 
+// Real MTC photographs where we have them; programmes without a real photo
+// render a clean icon tile instead of stock imagery.
 const PROGRAMMES = [
-  { id: 'sod', code: 'SOD', icon: Cpu,            color: 'bg-blue-700',  textColor: 'text-blue-700',  img: IMG.sod,
+  { id: 'sod', code: 'SOD', icon: Cpu,            color: 'bg-blue-700',  textColor: 'text-blue-700',  img: nitSod2,
     name: 'Software Development',
     levels: ['L3','L4','L5'],
     desc: 'Students design, build and maintain software systems, web applications and digital solutions. Hands-on experience in programming, databases, web development and software engineering practices.',
     subjects: ['Programming Fundamentals','Web Development','Database Management','Software Engineering','Mobile Applications','Project Management'],
   },
-  { id: 'nit', code: 'NIT', icon: Wifi,           color: 'bg-teal-700',  textColor: 'text-teal-700',  img: IMG.nit,
+  { id: 'nit', code: 'NIT', icon: Wifi,           color: 'bg-teal-700',  textColor: 'text-teal-700',  img: nitSod1,
     name: 'Networking & Internet Technologies',
     levels: ['L3','L4','L5'],
     desc: 'Students learn to design, install, configure and maintain computer networks and internet infrastructure. Covering network architecture, cybersecurity, cloud computing and IT system administration.',
     subjects: ['Network Fundamentals','Routing & Switching','Cybersecurity','Cloud Computing','IT Support','Network Administration'],
   },
-  { id: 'bct', code: 'BCT', icon: Building2,      color: 'bg-amber-700', textColor: 'text-amber-700', img: IMG.bct,
+  { id: 'bct', code: 'BCT', icon: Building2,      color: 'bg-amber-700', textColor: 'text-amber-700', img: null,
     name: 'Building Construction Technology',
     levels: ['L3','L4','L5'],
     desc: 'Practical and theoretical knowledge in construction methods, architectural drawing, materials science and site management for Rwanda\'s growing construction sector.',
     subjects: ['Construction Technology','Architectural Drawing','Building Materials','Site Management','Quantity Surveying','Structural Analysis'],
   },
-  { id: 'aut', code: 'AUT', icon: Car,            color: 'bg-red-700',   textColor: 'text-red-700',   img: IMG.aut,
+  { id: 'aut', code: 'AUT', icon: Car,            color: 'bg-red-700',   textColor: 'text-red-700',   img: auto1,
     name: 'Automobile Technology',
     levels: ['L3','L4','L5'],
     desc: 'Expertise in vehicle mechanics, engine diagnostics, electrical systems and automotive technology through intensive workshop-based practical training.',
     subjects: ['Engine Technology','Automotive Electrical Systems','Vehicle Diagnostics','Transmission Systems','Workshop Practice','Vehicle Maintenance'],
   },
-  { id: 'fbo', code: 'FBO', icon: UtensilsCrossed,color: 'bg-green-700', textColor: 'text-green-700', img: IMG.fbo,
+  { id: 'fbo', code: 'FBO', icon: UtensilsCrossed,color: 'bg-green-700', textColor: 'text-green-700', img: fbo1,
     name: 'Food & Beverage Operations',
     levels: ['L3','L4','L5'],
     desc: 'Professional food preparation, hospitality management, service operations and food safety standards for the hospitality and tourism industry.',
     subjects: ['Food Preparation','Hospitality Management','Food Safety & Hygiene','Beverage Service','Restaurant Operations','Customer Service'],
   },
-  { id: 'ca',  code: 'CA',  icon: Wrench,         color: 'bg-purple-700',textColor: 'text-purple-700',img: IMG.ca,
+  { id: 'ca',  code: 'CA',  icon: Wrench,         color: 'bg-purple-700',textColor: 'text-purple-700',img: fbo2,
     name: 'Culinary Arts',
     levels: ['L1'],
     desc: 'Foundational training in professional cooking techniques, kitchen operations and food presentation for the hospitality sector.',
     subjects: ['Cooking Techniques','Kitchen Operations','Food Presentation','Nutrition Basics','Hygiene & Safety'],
   },
-  { id: 'mas', code: 'MAS', icon: BrickWall,      color: 'bg-stone-700', textColor: 'text-stone-700', img: IMG.mas,
+  { id: 'mas', code: 'MAS', icon: BrickWall,      color: 'bg-stone-700', textColor: 'text-stone-700', img: null,
     name: 'Masonry',
     levels: ['L1'],
     desc: 'Foundational bricklaying, plastering, tiling and construction skills for the construction industry.',
     subjects: ['Bricklaying','Plastering','Tiling','Concrete Work','Safety at Work'],
   },
-  { id: 'hd',  code: 'HD',  icon: Scissors,       color: 'bg-pink-700',  textColor: 'text-pink-700',  img: IMG.hd,
+  { id: 'hd',  code: 'HD',  icon: Scissors,       color: 'bg-pink-700',  textColor: 'text-pink-700',  img: null,
     name: 'Hairdressing',
     levels: ['L1'],
     desc: 'Professional hair care, styling, colouring and salon management for employment or self-employment in the beauty sector.',
@@ -129,12 +135,19 @@ export default function AcademicsPage() {
               </div>
 
               <div className={`aspect-[4/3] overflow-hidden ${idx % 2 === 1 ? 'lg:order-1' : ''}`}>
-                <img
-                  src={prog.img}
-                  alt={prog.name}
-                  loading="lazy"
-                  className="w-full h-full object-cover"
-                />
+                {prog.img ? (
+                  <img
+                    src={prog.img}
+                    alt={prog.name}
+                    loading="lazy"
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <div className={`w-full h-full ${prog.color} flex flex-col items-center justify-center gap-4`}>
+                    <prog.icon size={64} className="text-white/90" />
+                    <span className="text-white/80 text-sm font-semibold uppercase tracking-widest">{prog.code}</span>
+                  </div>
+                )}
               </div>
             </div>
           </div>

@@ -17,6 +17,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import django
 django.setup()
 
+# Safety guard: this harness must NEVER touch anything but the scratch SQLite DB.
+from django.conf import settings as _dj_settings
+_db = _dj_settings.DATABASES['default']
+assert 'sqlite' in _db['ENGINE'], 'verify_report_seed.py must run on SQLite only'
+assert str(_db['NAME']).endswith('_scratch.sqlite3'), 'verify_report_seed.py must use _scratch.sqlite3 only'
+
 from django.core.management import call_command
 
 SCRATCH = os.path.join(os.path.dirname(os.path.abspath(__file__)), '_scratch.sqlite3')

@@ -2,26 +2,35 @@ import { Link } from 'react-router-dom'
 import { ArrowRight, Trophy, Music, Dumbbell, Lightbulb, Users } from 'lucide-react'
 import PublicNav from '@/components/public/PublicNav'
 import PublicFooter from '@/components/public/PublicFooter'
-import { IMG } from '@/assets/images'
+import nitSod1 from '@/assets/programmes/nit-sod-1.jpg'
+import nitSod3 from '@/assets/programmes/nit-sod-3.jpg'
+import galleryAuto1 from '@/assets/programmes/gallery-auto-1.jpg'
+import galleryAuto3 from '@/assets/programmes/gallery-auto-3.jpg'
+import galleryFood1 from '@/assets/programmes/gallery-food-1.jpg'
+import galleryFood2 from '@/assets/programmes/gallery-food-2.jpg'
+import galleryCampus from '@/assets/programmes/gallery-campus.jpg'
+
+// Real MTC photographs only — no placeholder imagery on the public site
+const MOSAIC = [nitSod1, galleryAuto1, galleryFood1, galleryCampus]
 
 const LIFE_SECTIONS = [
   {
-    id: 'clubs', icon: Lightbulb, title: 'Clubs & Activities', img: IMG.life1,
+    id: 'clubs', icon: Lightbulb, title: 'Clubs & Activities', img: nitSod3,
     desc: 'Students participate in a range of extracurricular clubs and activities that complement their technical studies, including coding clubs, innovation circles, environmental clubs and student councils.',
     items: ['Coding & Tech Club', 'Innovation & Entrepreneurship', 'Environmental Club', 'Student Council', 'Peer Mentoring', 'Community Service'],
   },
   {
-    id: 'sports', icon: Dumbbell, title: 'Sports & Physical Education', img: IMG.life3,
+    id: 'sports', icon: Dumbbell, title: 'Sports & Physical Education', img: galleryCampus,
     desc: 'Physical education and sport are integral parts of student life at MTC. Students participate in organised sports competitions, training programmes and recreational activities.',
     items: ['Football', 'Basketball', 'Volleyball', 'Athletics', 'Table Tennis', 'Chess'],
   },
   {
-    id: 'projects', icon: Trophy, title: 'Student Projects & Competitions', img: IMG.life2,
+    id: 'projects', icon: Trophy, title: 'Student Projects & Competitions', img: galleryAuto3,
     desc: 'MTC students regularly develop and present practical projects that demonstrate their technical skills and participate in national TVET competitions and exhibitions.',
     items: ['Annual Technical Exhibition', 'National Skills Competition', 'Innovation Challenge', 'Community Projects', 'Industry Partnerships'],
   },
   {
-    id: 'culture', icon: Music, title: 'Culture & School Community', img: IMG.life4,
+    id: 'culture', icon: Music, title: 'Culture & School Community', img: galleryFood2,
     desc: 'MTC celebrates Rwandan culture and fosters a strong school community through cultural events, school celebrations, performances and collaborative activities.',
     items: ['Cultural Day', 'National Celebrations', 'Music & Performance', 'School Magazine', 'Alumni Network'],
   },
@@ -51,7 +60,7 @@ export default function SchoolLifePage() {
       {/* Visual mosaic */}
       <section className="bg-white">
         <div className="grid grid-cols-2 md:grid-cols-4 h-80 md:h-96">
-          {[IMG.life1, IMG.life2, IMG.life3, IMG.life4].map((src, i) => (
+          {MOSAIC.map((src, i) => (
             <div key={i} className="overflow-hidden group cursor-pointer">
               <img
                 src={src}

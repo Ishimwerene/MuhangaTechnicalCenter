@@ -2,13 +2,12 @@ import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import {
   ArrowRight, ChevronDown, Wrench, Wifi, Building2,
-  Car, UtensilsCrossed, Cpu, CheckCircle2, Calendar,
+  Car, UtensilsCrossed, Cpu, CheckCircle2,
   BookOpen, Users, Award, Lightbulb, ShieldCheck,
 } from 'lucide-react'
 import api from '@/api/client'
 import PublicNav from '@/components/public/PublicNav'
 import PublicFooter from '@/components/public/PublicFooter'
-import { IMG } from '@/assets/images'
 import nitSod1 from '@/assets/programmes/nit-sod-1.jpg'
 import nitSod2 from '@/assets/programmes/nit-sod-2.jpg'
 import nitSod3 from '@/assets/programmes/nit-sod-3.jpg'
@@ -35,7 +34,7 @@ import galleryCampus from '@/assets/programmes/gallery-campus.jpg'
 const PROGRAMMES = [
   { code: 'SOD', name: 'Software Development',             desc: 'Programming, web development and digital solutions.', levels: 'L3 · L4 · L5', icon: Cpu,            img: nitSod2,  color: 'bg-blue-700' },
   { code: 'NIT', name: 'Networking & Internet Tech.',      desc: 'Network infrastructure and IT system administration.', levels: 'L3 · L4 · L5', icon: Wifi,           img: nitSod1,  color: 'bg-teal-700' },
-  { code: 'BCT', name: 'Building Construction',            desc: 'Construction management and building techniques.',     levels: 'L3 · L4 · L5', icon: Building2,      img: IMG.bct,  color: 'bg-amber-700' },
+  { code: 'BCT', name: 'Building Construction',            desc: 'Construction management and building techniques.',     levels: 'L3 · L4 · L5', icon: Building2,      img: null,     color: 'bg-amber-700' },
   { code: 'AUT', name: 'Automobile Technology',            desc: 'Vehicle mechanics and automotive diagnostics.',        levels: 'L3 · L4 · L5', icon: Car,            img: auto1,    color: 'bg-red-700' },
   { code: 'FBO', name: 'Food & Beverage Operations',       desc: 'Hospitality management and professional catering.',   levels: 'L3 · L4 · L5', icon: UtensilsCrossed,img: fbo1,     color: 'bg-green-700' },
   { code: 'CA',  name: 'Culinary Arts',                    desc: 'Professional cooking and kitchen management.',        levels: 'L1',            icon: Wrench,         img: fbo2,    color: 'bg-purple-700' },
@@ -86,15 +85,12 @@ const LIFE_IMGS = [
 function Hero() {
   return (
     <section className="relative min-h-[92vh] flex items-end overflow-hidden bg-navy-dark">
-      {/* Video background */}
+      {/* Video background — real MTC footage */}
       <video
         autoPlay muted loop playsInline
         className="absolute inset-0 w-full h-full object-cover object-center"
-        poster={IMG.hero}
       >
         <source src="/hero-video.mp4" type="video/mp4" />
-        {/* Fallback image if video fails */}
-        <img src={IMG.hero} alt="Muhanga Technical Center campus" className="absolute inset-0 w-full h-full object-cover" />
       </video>
       <div className="absolute inset-0 bg-gradient-to-t from-navy-dark/95 via-navy-dark/55 to-navy/30" />
 
@@ -210,12 +206,19 @@ function Programmes() {
             <Link to="/academics" key={p.code}
               className="group bg-white overflow-hidden hover:shadow-card transition-all duration-300 flex flex-col">
               <div className="relative overflow-hidden aspect-[16/9]">
-                <img
-                  src={p.img}
-                  alt={p.name}
-                  className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                  loading="lazy"
-                />
+                {p.img ? (
+                  <img
+                    src={p.img}
+                    alt={p.name}
+                    className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                    loading="lazy"
+                  />
+                ) : (
+                  <div className={`w-full h-full ${p.color} flex flex-col items-center justify-center gap-3`}>
+                    <p.icon size={44} className="text-white/90" />
+                    <span className="text-white/80 text-xs font-bold uppercase tracking-widest">{p.code}</span>
+                  </div>
+                )}
                 <div className="absolute inset-0 bg-gradient-to-t from-black/50 to-transparent" />
                 <div className={`absolute top-3 left-3 ${p.color} text-white text-xs font-bold uppercase tracking-widest px-2.5 py-1`}>
                   {p.code}
@@ -464,13 +467,9 @@ function NewsSection() {
     queryFn:  () => api.get('/content/public/?type=news&status=published'),
   })
   const items = data?.data?.results || data?.data || []
-
-  const fallback = [
-    { id: 1, title: 'MTC Students Excel at National Technical Skills Competition 2026', category: 'Achievement', date: 'December 2026', img: IMG.news1 },
-    { id: 2, title: 'New Computer Laboratory Opened — MTC Expands IT Facilities',       category: 'Campus',      date: 'November 2026', img: IMG.news2 },
-    { id: 3, title: 'Annual Technical Exhibition 2026 — Project Highlights',             category: 'Events',      date: 'October 2026',  img: IMG.news3 },
-  ]
-  const display = items.length ? items : fallback
+  // Real published content only — no demo/default articles
+  if (!items.length) return null
+  const display = items
 
   return (
     <section className="section bg-cream">
@@ -490,11 +489,13 @@ function NewsSection() {
           <Link to={`/news/${display[0]?.id}`}
             className="md:col-span-1 group flex flex-col bg-white hover:shadow-card transition-all duration-300">
             <div className="aspect-[3/2] overflow-hidden">
-              <img
-                src={display[0]?.cover_image_url || display[0]?.img || IMG.news1}
-                alt={display[0]?.title}
-                className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-              />
+              {display[0]?.cover_image_url
+                ? <img
+                    src={display[0].cover_image_url}
+                    alt={display[0]?.title}
+                    className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                  />
+                : <div className="w-full h-full bg-navy/10" />}
             </div>
             <div className="p-5">
               <span className="label-sm text-gold">{display[0]?.category || 'News'}</span>
@@ -513,12 +514,14 @@ function NewsSection() {
               <Link to={`/news/${item.id}`} key={i}
                 className="group flex gap-4 bg-white p-4 hover:shadow-card transition-all duration-300">
                 <div className="w-28 h-20 overflow-hidden flex-shrink-0">
-                  <img
-                    src={item?.cover_image_url || item?.img || IMG.news2}
-                    alt={item.title}
-                    loading="lazy"
-                    className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                  />
+                  {item?.cover_image_url
+                    ? <img
+                        src={item.cover_image_url}
+                        alt={item.title}
+                        loading="lazy"
+                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                      />
+                    : <div className="w-full h-full bg-navy/10" />}
                 </div>
                 <div className="min-w-0">
                   <span className="label-sm text-gold">{item?.category || 'Campus'}</span>
@@ -597,46 +600,6 @@ function GalleryPreview() {
   )
 }
 
-// ── Events ──────────────────────────────────────────────────────
-function UpcomingEvents() {
-  const events = [
-    { date: '15', month: 'Jan 2027', title: 'Academic Year 2027/2028 Opening Ceremony',  location: 'MTC Main Hall', desc: 'Official opening of the new academic year with all students, staff and invited guests.' },
-    { date: '10', month: 'Feb 2027', title: 'Technical Skills Exhibition',               location: 'MTC Workshops',  desc: 'Annual student project showcase demonstrating practical skills across all programmes.' },
-    { date: '05', month: 'Mar 2027', title: 'Admission Open Day',                        location: 'MTC Campus',     desc: 'Prospective students and parents are invited to tour facilities and meet teaching staff.' },
-  ]
-  return (
-    <section className="section bg-cream">
-      <div className="site-container">
-        <div className="text-center mb-12">
-          <div className="gold-rule mx-auto" />
-          <h2 className="section-title mx-auto">Upcoming Events</h2>
-        </div>
-        <div className="max-w-3xl mx-auto space-y-4">
-          {events.map((e, i) => (
-            <div key={i}
-              className="flex gap-6 bg-white p-5 hover:shadow-card transition-all duration-200 group cursor-pointer">
-              <div className="flex-shrink-0 text-center w-14">
-                <div className="font-display font-bold text-3xl text-navy leading-none">{e.date}</div>
-                <div className="text-xs text-charcoal-muted font-medium mt-1">{e.month}</div>
-              </div>
-              <div className="border-l border-gold/40 pl-6 min-w-0">
-                <div className="flex items-center gap-2 mb-1">
-                  <Calendar size={12} className="text-gold" />
-                  <span className="text-xs text-gold font-semibold uppercase tracking-wide">{e.location}</span>
-                </div>
-                <h4 className="font-display font-semibold text-navy text-lg leading-snug mb-1 group-hover:text-navy-muted transition-colors">
-                  {e.title}
-                </h4>
-                <p className="text-sm text-charcoal-muted leading-relaxed">{e.desc}</p>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-    </section>
-  )
-}
-
 // ── CTA ─────────────────────────────────────────────────────────
 function CallToAction() {
   return (
@@ -677,7 +640,6 @@ export default function HomePage() {
       <SchoolLife />
       <NewsSection />
       <GalleryPreview />
-      <UpcomingEvents />
       <CallToAction />
       <PublicFooter />
     </div>

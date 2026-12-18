@@ -8,12 +8,11 @@ import PublicFooter from '@/components/public/PublicFooter'
 
 const CATEGORIES = ['All', 'News', 'Announcement', 'Event', 'Notice']
 
-function Placeholder({ label, className = '' }) {
-  return (
-    <div className={`flex items-center justify-center bg-gradient-to-br from-navy/5 to-navy/10 ${className}`}>
-      <span className="text-xs text-gray-400 text-center px-3 leading-relaxed">[ {label} ]</span>
-    </div>
-  )
+function CoverImage({ item, className = '' }) {
+  if (item?.cover_image_url) {
+    return <img src={item.cover_image_url} alt={item.title} className={className} loading="lazy" />
+  }
+  return <div className={`bg-navy/10 ${className}`} />
 }
 
 export default function NewsPage() {
@@ -31,20 +30,10 @@ export default function NewsPage() {
     const matchSearch = !search || item.title.toLowerCase().includes(search.toLowerCase())
     return matchCat && matchSearch
   })
+  // Real published content only — no demo/default articles
+  const display = filtered
 
-  // If no data yet, show placeholder articles
-  const placeholders = Array.from({ length: 6 }, (_, i) => ({
-    id: i, type: i % 2 === 0 ? 'news' : 'announcement', is_urgent: i === 0,
-    title:        i === 0 ? 'MTC Students Excel at National Technical Skills Competition 2026' :
-                  i === 1 ? 'New Computer Laboratory Inauguration — MTC Expands IT Facilities' :
-                  i === 2 ? 'Important Notice: Term 2 Examination Schedule' :
-                  i === 3 ? 'MTC Annual Technical Exhibition Highlights and Winners' :
-                  i === 4 ? 'Admission Open Day — January 2027' :
-                             'Staff Professional Development Workshop Completed',
-    publish_date: `December ${10 - i}, 2026`,
-    category:     i % 2 === 0 ? 'Achievement' : 'Campus',
-  }))
-  const display = filtered.length ? filtered : (search || category !== 'All' ? [] : placeholders)
+  const dateOf = item => item.publish_date || item.date || ''
 
   return (
     <div>
@@ -71,7 +60,7 @@ export default function NewsPage() {
         <div className="site-container flex flex-col sm:flex-row items-center gap-4">
           <div className="flex gap-2 overflow-x-auto">
             {CATEGORIES.map(cat => (
-              <button key={cat} onClick={() => setCategory(cat)}
+              <button key={cat} onClick={() => setCat(cat)}
                 className={`flex-shrink-0 px-4 py-1.5 text-sm font-semibold transition-colors
                             ${category === cat
                               ? 'bg-navy text-white'
@@ -100,7 +89,16 @@ export default function NewsPage() {
             <div className="text-center py-16 text-charcoal-muted">Loading news…</div>
           )}
 
-          {!isLoading && display.length === 0 && (
+          {!isLoading && all.length === 0 && (
+            <div className="text-center py-20">
+              <div className="font-display text-2xl text-navy/30 mb-2">No news published yet</div>
+              <p className="text-charcoal-muted text-sm">
+                Official news and announcements will appear here once published by the school.
+              </p>
+            </div>
+          )}
+
+          {!isLoading && all.length > 0 && display.length === 0 && (
             <div className="text-center py-20">
               <div className="font-display text-2xl text-navy/30 mb-2">No results found</div>
               <p className="text-charcoal-muted text-sm">Try a different category or search term.</p>
@@ -112,7 +110,8 @@ export default function NewsPage() {
               {/* Featured first item */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-12 pb-12 border-b border-gray-100">
                 <div className="aspect-[16/9] lg:aspect-auto overflow-hidden">
-                  <Placeholder label="Featured article photo — replace with actual image" className="w-full h-full min-h-[240px]" />
+                  <CoverImage item={display[0]}
+                    className="w-full h-full min-h-[240px] object-cover" />
                 </div>
                 <div className="flex flex-col justify-center">
                   <div className="flex items-center gap-3 mb-3">
@@ -124,10 +123,12 @@ export default function NewsPage() {
                   <h2 className="font-display font-600 text-navy text-2xl lg:text-3xl leading-snug mb-4">
                     {display[0].title}
                   </h2>
-                  <div className="flex items-center gap-2 text-xs text-charcoal-muted mb-5">
-                    <Calendar size={12} />
-                    <span>{display[0].publish_date || display[0].date || 'December 2026'}</span>
-                  </div>
+                  {dateOf(display[0]) && (
+                    <div className="flex items-center gap-2 text-xs text-charcoal-muted mb-5">
+                      <Calendar size={12} />
+                      <span>{dateOf(display[0])}</span>
+                    </div>
+                  )}
                   {display[0].body && (
                     <p className="text-charcoal-muted text-sm leading-relaxed mb-5 line-clamp-3">
                       {display[0].body}
@@ -145,10 +146,8 @@ export default function NewsPage() {
                   <Link to={`/news/${item.id}`} key={item.id}
                     className="group flex flex-col bg-white border border-gray-100 hover:shadow-card transition-all duration-300">
                     <div className="aspect-[16/9] overflow-hidden">
-                      <Placeholder
-                        label="Article photo"
-                        className="w-full h-full transition-transform duration-500 group-hover:scale-105"
-                      />
+                      <CoverImage item={item}
+                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" />
                     </div>
                     <div className="p-5 flex-1 flex flex-col">
                       <div className="flex items-center gap-2 mb-2">
@@ -161,10 +160,12 @@ export default function NewsPage() {
                                      group-hover:text-navy-muted transition-colors">
                         {item.title}
                       </h3>
-                      <div className="flex items-center gap-2 text-xs text-charcoal-muted mt-auto pt-3 border-t border-gray-50">
-                        <Calendar size={11} />
-                        <span>{item.publish_date || item.date || 'December 2026'}</span>
-                      </div>
+                      {dateOf(item) && (
+                        <div className="flex items-center gap-2 text-xs text-charcoal-muted mt-auto pt-3 border-t border-gray-50">
+                          <Calendar size={11} />
+                          <span>{dateOf(item)}</span>
+                        </div>
+                      )}
                     </div>
                   </Link>
                 ))}
