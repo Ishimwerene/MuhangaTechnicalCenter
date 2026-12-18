@@ -19,6 +19,7 @@ import auto2 from '@/assets/programmes/auto-2.jpg'
 import auto3 from '@/assets/programmes/auto-3.jpg'
 import auto4 from '@/assets/programmes/auto-4.jpg'
 import auto5 from '@/assets/programmes/auto-5.jpg'
+import fbo1 from '@/assets/programmes/fbo-1.jpg'
 
 // ── Programmes ─────────────────────────────────────────────────
 const PROGRAMMES = [
@@ -26,7 +27,7 @@ const PROGRAMMES = [
   { code: 'NIT', name: 'Networking & Internet Tech.',      desc: 'Network infrastructure and IT system administration.', levels: 'L3 · L4 · L5', icon: Wifi,           img: nitSod1,  color: 'bg-teal-700' },
   { code: 'BCT', name: 'Building Construction',            desc: 'Construction management and building techniques.',     levels: 'L3 · L4 · L5', icon: Building2,      img: IMG.bct,  color: 'bg-amber-700' },
   { code: 'AUT', name: 'Automobile Technology',            desc: 'Vehicle mechanics and automotive diagnostics.',        levels: 'L3 · L4 · L5', icon: Car,            img: auto1,    color: 'bg-red-700' },
-  { code: 'FBO', name: 'Food & Beverage Operations',       desc: 'Hospitality management and professional catering.',   levels: 'L3 · L4 · L5', icon: UtensilsCrossed,img: IMG.fbo,  color: 'bg-green-700' },
+  { code: 'FBO', name: 'Food & Beverage Operations',       desc: 'Hospitality management and professional catering.',   levels: 'L3 · L4 · L5', icon: UtensilsCrossed,img: fbo1,     color: 'bg-green-700' },
   { code: 'CA',  name: 'Culinary Arts',                    desc: 'Professional cooking and kitchen management.',        levels: 'L1',            icon: Wrench,         img: IMG.ca,   color: 'bg-purple-700' },
 ]
 
