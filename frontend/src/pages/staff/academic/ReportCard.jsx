@@ -214,10 +214,14 @@ function ReportCardPrint({ data }) {
             </tr>
           ))}
 
-          {/* TOTAL WEIGHTS */}
+          {/* TOTAL WEIGHTS — sum of per-subject /100 scores + class max */}
           <SummaryRow label="Total Weights of assessed modules:" terms={terms} showAnnual={show_annual}
-            getTermVal={t => term_totals[t.number]?.total_points ?? '—'}
-            annualVal={annual_total_points} bold />
+            getTermVal={t => term_totals[t.number]?.total_points != null
+              ? `${term_totals[t.number].total_points} / ${term_totals[t.number].class_max}`
+              : '—'}
+            annualVal={annual_total_points > 0
+              ? `${annual_total_points} / ${annual_class_max}`
+              : '—'} bold />
 
           {/* TOTAL */}
           <SummaryRow label="TOTAL:" terms={terms} showAnnual={show_annual}

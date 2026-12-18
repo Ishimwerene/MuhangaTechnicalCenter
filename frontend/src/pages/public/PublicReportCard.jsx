@@ -236,8 +236,10 @@ export default function PublicReportCard() {
               ))}
 
               <SummaryRow label="Total Weights:" terms={terms}
-                getTermVal={t => term_totals?.[t.number]?.total_points ?? '-'}
-                annualVal={annual_total_points || '-'} bold />
+                getTermVal={t => term_totals?.[t.number]?.total_points != null
+                  ? `${term_totals[t.number].total_points} / ${term_totals[t.number].class_max}`
+                  : '-'}
+                annualVal={annual_total_points > 0 ? `${annual_total_points} / ${annual_class_max}` : '-'} bold />
               <SummaryRow label="TOTAL:" terms={terms}
                 getTermVal={t => term_totals?.[t.number]?.total_points != null ? `${term_totals[t.number].total_points}/${term_totals[t.number].class_max}` : '-'}
                 annualVal={annual_total_points ? `${annual_total_points}/${annual_class_max}` : '-'} bold />
