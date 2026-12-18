@@ -13,13 +13,19 @@ import nitSod1 from '@/assets/programmes/nit-sod-1.jpg'
 import nitSod2 from '@/assets/programmes/nit-sod-2.jpg'
 import nitSod3 from '@/assets/programmes/nit-sod-3.jpg'
 import nitSod4 from '@/assets/programmes/nit-sod-4.jpg'
+import schoolIntroReal from '@/assets/programmes/school-intro.jpg'
+import auto1 from '@/assets/programmes/auto-1.jpg'
+import auto2 from '@/assets/programmes/auto-2.jpg'
+import auto3 from '@/assets/programmes/auto-3.jpg'
+import auto4 from '@/assets/programmes/auto-4.jpg'
+import auto5 from '@/assets/programmes/auto-5.jpg'
 
 // ── Programmes ─────────────────────────────────────────────────
 const PROGRAMMES = [
-  { code: 'SOD', name: 'Software Development',             desc: 'Programming, web development and digital solutions.', levels: 'L3 · L4 · L5', icon: Cpu,            img: IMG.sod,  color: 'bg-blue-700' },
-  { code: 'NIT', name: 'Networking & Internet Tech.',      desc: 'Network infrastructure and IT system administration.', levels: 'L3 · L4 · L5', icon: Wifi,           img: IMG.nit,  color: 'bg-teal-700' },
+  { code: 'SOD', name: 'Software Development',             desc: 'Programming, web development and digital solutions.', levels: 'L3 · L4 · L5', icon: Cpu,            img: nitSod2,  color: 'bg-blue-700' },
+  { code: 'NIT', name: 'Networking & Internet Tech.',      desc: 'Network infrastructure and IT system administration.', levels: 'L3 · L4 · L5', icon: Wifi,           img: nitSod1,  color: 'bg-teal-700' },
   { code: 'BCT', name: 'Building Construction',            desc: 'Construction management and building techniques.',     levels: 'L3 · L4 · L5', icon: Building2,      img: IMG.bct,  color: 'bg-amber-700' },
-  { code: 'AUT', name: 'Automobile Technology',            desc: 'Vehicle mechanics and automotive diagnostics.',        levels: 'L3 · L4 · L5', icon: Car,            img: IMG.aut,  color: 'bg-red-700' },
+  { code: 'AUT', name: 'Automobile Technology',            desc: 'Vehicle mechanics and automotive diagnostics.',        levels: 'L3 · L4 · L5', icon: Car,            img: auto1,    color: 'bg-red-700' },
   { code: 'FBO', name: 'Food & Beverage Operations',       desc: 'Hospitality management and professional catering.',   levels: 'L3 · L4 · L5', icon: UtensilsCrossed,img: IMG.fbo,  color: 'bg-green-700' },
   { code: 'CA',  name: 'Culinary Arts',                    desc: 'Professional cooking and kitchen management.',        levels: 'L1',            icon: Wrench,         img: IMG.ca,   color: 'bg-purple-700' },
 ]
@@ -34,12 +40,12 @@ const WHY_MTC = [
 ]
 
 const LIFE_IMGS = [
-  { src: IMG.life1, tall: true,  alt: 'Students in computer laboratory' },
-  { src: IMG.life2, tall: false, alt: 'Workshop practical session' },
-  { src: IMG.life3, tall: false, alt: 'Sports activities' },
-  { src: IMG.life4, tall: true,  alt: 'Cultural event' },
-  { src: IMG.life5, tall: false, alt: 'Student project presentation' },
-  { src: IMG.life6, tall: false, alt: 'Campus grounds' },
+  { src: schoolIntroReal, tall: true,  alt: 'Students in computer laboratory' },
+  { src: nitSod3,         tall: false, alt: 'SOD students at work' },
+  { src: auto2,           tall: false, alt: 'Automobile workshop' },
+  { src: auto3,           tall: true,  alt: 'Automotive practical session' },
+  { src: nitSod4,         tall: false, alt: 'NIT networking lab' },
+  { src: auto4,           tall: false, alt: 'Vehicle mechanics training' },
 ]
 
 // ── Hero ───────────────────────────────────────────────────────
@@ -106,7 +112,7 @@ function Introduction() {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 lg:gap-20 items-center">
           <div className="relative">
             <img
-              src={IMG.schoolIntro}
+              src={schoolIntroReal}
               alt="MTC students in classroom"
               className="w-full aspect-[4/3] object-cover"
             />
@@ -218,6 +224,7 @@ const SPOTLIGHT_PROGRAMMES = [
     accent:  '#1d4ed8',
     levels:  'Level 3 · Level 4 · Level 5',
     img:     nitSod2,
+    thumb:   nitSod3,
     intro:   'Software Development at MTC trains students to design, build and deploy real-world digital solutions. From web and mobile applications to database management and algorithms, students gain hands-on experience with modern technologies used across industry.',
     skills:  ['Web & Mobile Development', 'Database Management', 'Algorithms & Logic', 'Professional English for IT', 'Project Management'],
   },
@@ -228,8 +235,20 @@ const SPOTLIGHT_PROGRAMMES = [
     accent:  '#0f766e',
     levels:  'Level 3 · Level 4 · Level 5',
     img:     nitSod1,
+    thumb:   nitSod4,
     intro:   'The NIT programme develops skilled network engineers capable of designing, installing and maintaining modern IT infrastructure. Students work with real networking equipment, learning everything from local area networks to enterprise-level systems and cybersecurity fundamentals.',
     skills:  ['Network Design & Installation', 'Cisco Routing & Switching', 'Cybersecurity Fundamentals', 'Server Administration', 'Technical Support'],
+  },
+  {
+    code:    'AUT',
+    name:    'Automobile Technology',
+    color:   'bg-red-700',
+    accent:  '#b91c1c',
+    levels:  'Level 3 · Level 4 · Level 5',
+    img:     auto1,
+    thumb:   auto2,
+    intro:   'The Automobile Technology programme equips students with comprehensive skills in vehicle maintenance, diagnostics and repair. Working on real vehicles in our fully equipped garage workshop, students master both mechanical and modern electronic automotive systems.',
+    skills:  ['Engine Mechanics & Repair', 'Electrical & Electronics', 'Vehicle Diagnostics', 'Transmission Systems', 'Automotive Safety'],
   },
 ]
 
@@ -263,7 +282,7 @@ function NitSodSpotlight() {
                 </div>
                 {/* Accent photos */}
                 <div className="absolute -bottom-4 -right-4 w-32 h-24 overflow-hidden shadow-xl hidden md:block border-4 border-white">
-                  <img src={idx === 0 ? nitSod3 : nitSod4} alt={prog.name + ' lab'}
+                  <img src={prog.thumb} alt={prog.name + ' lab'}
                     className="w-full h-full object-cover" />
                 </div>
               </div>
