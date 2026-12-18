@@ -130,7 +130,8 @@ function ReportCardPrint({ data }) {
         <tbody>
           <tr>
             <td style={{ border: '1px solid black', padding: '2px 6px', fontWeight: 'bold', width: '80px' }}>Sector</td>
-            <td style={{ border: '1px solid black', padding: '2px 6px', width: '160px' }}>ICT AND MULTIMEDIA</td>
+            {/*<td style={{ border: '1px solid black', padding: '2px 6px', width: '160px' }}>ICT AND MULTIMEDIA</td>*/}
+            <td style={{ border: '1px solid black', padding: '2px 6px' }}>{cls.programme_name?.toUpperCase()}</td>
             <td style={{ border: '1px solid black', padding: '2px 6px', fontWeight: 'bold', width: '110px' }}>Qualification Title</td>
             <td style={{ border: '1px solid black', padding: '2px 6px' }}>TVET CERTIFICATE IN {cls.programme_name?.toUpperCase()}</td>
           </tr>
@@ -325,11 +326,27 @@ function SummaryRow({ label, terms, getTermVal, annualVal, bold, highlight, show
 // ── Class selector → student selector ─────────────────────────
 function ReportSelector({ onSelect }) {
   const [selectedClass, setSelectedClass] = useState(null)
+  const [selectedTerm,  setSelectedTerm]  = useState(1)
 
   const { data: classesData, isLoading: loadingClasses } = useQuery({
     queryKey: ['classes-report'], queryFn: getClasses,
   })
   const classes = classesData?.data?.results || classesData?.data || []
+
+  // Fetch terms to know which ones are open/closed
+  const { data: termsData } = useQuery({
+    queryKey: ['terms-selector'],
+    queryFn:  () => api.get('/academic/terms/'),
+  })
+  const allTerms = termsData?.data?.results || termsData?.data || []
+  // Find the highest term number that is open or has been open (closed = done)
+  const getTermStatus = (num) => {
+    const t = allTerms.find(x => x.number === num)
+    if (!t) return 'locked'      // term doesn't exist yet
+    if (t.status === 'open')  return 'open'
+    if (t.status === 'closed') return 'closed'   // done — can view
+    return 'locked'
+  }
 
   const { data: enrolData, isLoading: loadingStudents } = useQuery({
     queryKey: ['enrol-report', selectedClass?.id],
@@ -337,6 +354,13 @@ function ReportSelector({ onSelect }) {
     enabled:  !!selectedClass,
   })
   const enrolments = enrolData?.data?.results || enrolData?.data || []
+
+  const termLabels = { 1: '1st Term', 2: '2nd Term', 3: '3rd Term' }
+  const termDesc   = {
+    1: 'Shows 1st Term marks. 2nd & 3rd Term columns blank.',
+    2: 'Shows 1st & 2nd Term marks. Annual still blank.',
+    3: 'Shows all 3 terms + Annual average, % and position.',
+  }
 
   if (!selectedClass) {
     return (
@@ -347,6 +371,39 @@ function ReportSelector({ onSelect }) {
             <p className="page-subtitle">Generate and print official Learner Assessment Reports</p>
           </div>
         </div>
+
+        {/* Term selector */}
+        <div className="card p-4">
+          <div className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3">Select Term to Print</div>
+          <div className="flex gap-3 flex-wrap">
+            {[1, 2, 3].map(n => {
+              const st = getTermStatus(n)
+              const locked = st === 'locked'
+              return (
+                <button key={n} onClick={() => !locked && setSelectedTerm(n)}
+                  disabled={locked}
+                  className={clsx(
+                    'flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold border-2 transition-all',
+                    locked
+                      ? 'opacity-40 cursor-not-allowed bg-slate-50 border-slate-200 text-slate-400'
+                      : selectedTerm === n
+                        ? 'bg-navy text-white border-navy shadow'
+                        : 'bg-white text-slate-600 border-slate-200 hover:border-navy hover:text-navy',
+                  )}>
+                  {locked && <span className="text-xs">🔒</span>}
+                  {!locked && st === 'closed' && <span className="text-xs text-teal-500">✓</span>}
+                  {!locked && st === 'open'   && <span className="w-2 h-2 rounded-full bg-green-400 inline-block"></span>}
+                  {termLabels[n]}
+                </button>
+              )
+            })}
+          </div>
+          <p className="text-xs text-slate-400 mt-2 italic">{termDesc[selectedTerm]}</p>
+          <p className="text-xs text-slate-300 mt-1">
+            🔒 = term not yet started &nbsp; ● = currently open &nbsp; ✓ = completed
+          </p>
+        </div>
+
         <div className="alert-info flex gap-2">
           <AlertCircle size={15} className="text-blue-500 flex-shrink-0 mt-0.5" />
           <span className="text-sm">
@@ -388,8 +445,23 @@ function ReportSelector({ onSelect }) {
           </button>
           <div>
             <h1 className="page-title">Report Cards — {selectedClass.label}</h1>
-            <p className="page-subtitle">{enrolments.length} students</p>
+            <p className="page-subtitle">{termLabels[selectedTerm]} · {enrolments.length} students</p>
           </div>
+        </div>
+        {/* Term toggle */}
+        <div className="flex border border-slate-200 rounded-lg overflow-hidden text-sm font-semibold">
+          {[1,2,3].map(n => {
+            const st = getTermStatus(n)
+            const locked = st === 'locked'
+            return (
+              <button key={n} onClick={() => !locked && setSelectedTerm(n)} disabled={locked}
+                className={clsx('px-3 py-1.5 transition-colors',
+                  locked ? 'opacity-40 cursor-not-allowed bg-slate-50 text-slate-400' :
+                  selectedTerm === n ? 'bg-navy text-white' : 'bg-white text-slate-500 hover:bg-slate-50')}>
+                {locked ? '🔒' : ''}{n === 1 ? '1st' : n === 2 ? '2nd' : '3rd'}
+              </button>
+            )
+          })}
         </div>
       </div>
 
