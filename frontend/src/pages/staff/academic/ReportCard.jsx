@@ -534,7 +534,7 @@ export default function ReportCard() {
             <p className="page-subtitle">Learner Assessment Report — All Terms</p>
           </div>
         </div>
-        <button onClick={() => window.print()} className="btn-primary flex items-center gap-2">
+        <button onClick={() => { window.scrollTo(0,0); setTimeout(() => window.print(), 100) }} className="btn-primary flex items-center gap-2">
           <Printer size={15} /> Print / Save PDF
         </button>
       </div>
@@ -550,8 +550,8 @@ export default function ReportCard() {
           <div className="alert-info flex gap-2 print:hidden">
             <AlertCircle size={15} className="text-blue-500 flex-shrink-0 mt-0.5" />
             <span className="text-sm">
-              Click <strong>Print / Save PDF</strong>. Set paper to <strong>A4 landscape</strong>,
-              enable <strong>Background graphics</strong>, margins to <strong>None / Minimum</strong>.
+              Click <strong>Print / Save PDF</strong>. Set paper to <strong>A4 portrait</strong>,
+              margins to <strong>None</strong>, enable <strong>Background graphics</strong>.
             </span>
           </div>
           <div className="border border-slate-200 rounded-xl overflow-auto print:border-0 print:rounded-none print:overflow-visible">

@@ -123,7 +123,7 @@ export default function PublicReportCard() {
           <h1 className="text-xl font-bold text-navy">Learner Assessment Report</h1>
           <p className="text-sm text-slate-500">{student.full_name} — {cls.label} — {cls.year_label}</p>
         </div>
-        <button onClick={() => window.print()}
+        <button onClick={() => { window.scrollTo(0,0); setTimeout(() => window.print(), 100) }}
           className="flex items-center gap-2 bg-navy text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-teal-600 transition-colors">
           <Printer size={15} /> Print / Download PDF
         </button>

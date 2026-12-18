@@ -127,12 +127,18 @@
 
 /* -- Print styles for Report Card -- */
 @media print {
-  body > * { display: none !important; }
-  .report-card-wrapper { display: block !important; }
-  .print\:hidden { display: none !important; }
-  .print\:border-0 { border: none !important; }
-  .print\:shadow-none { box-shadow: none !important; }
-  .print\:rounded-none { border-radius: 0 !important; }
+  /* Hide everything except the report card container */
+  body * { visibility: hidden; }
+  #report-print, #report-print * { visibility: visible; }
+  #report-print {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 210mm;
+    min-height: 297mm;
+    padding: 8mm;
+    box-sizing: border-box;
+    background: white;
+  }
   @page { size: A4 portrait; margin: 0; }
-  .report-card-wrapper { width: 210mm; min-height: 297mm; padding: 8mm; }
 }
