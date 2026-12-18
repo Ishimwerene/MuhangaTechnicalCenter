@@ -1562,7 +1562,7 @@ class ClassResultsViewSet(viewsets.ViewSet):
             .order_by('subject__name')
         )
         total_subjects = len(assignments)
-        class_max      = total_subjects * 100   # denominator for ALL students
+        class_max      = sum(a.cat_max for a in assignments)   # real sum of subject maxes
 
         # All enrolments
         enrolments = Enrolment.objects.filter(
@@ -2248,7 +2248,7 @@ class ReportCardViewSet(viewsets.ViewSet):
 
         # Per-term totals — only for terms_to_show
         total_subjects = len(assignments)
-        class_max_per_term = total_subjects * 100
+        class_max_per_term = sum(a.cat_max for a in assignments)   # real sum of subject maxes
 
         submitted_statuses = [
             'cat_submitted', 'exam_draft', 'exam_submitted', 'approved', 'published'
@@ -2473,7 +2473,7 @@ def public_report_by_token(request, token):
         })
 
     total_subjects = len(assignments)
-    class_max = total_subjects * 100
+    class_max = sum(a.cat_max for a in assignments)   # real sum of subject maxes
     term_totals = {}
     for t in all_terms:
         avgs2 = [row['terms'][t.number]['average'] for row in subject_rows if row['terms'].get(t.number) and row['terms'][t.number]['average'] is not None]
