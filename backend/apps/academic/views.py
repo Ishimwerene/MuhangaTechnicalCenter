@@ -2153,17 +2153,9 @@ class ReportCardViewSet(viewsets.ViewSet):
         ).order_by('number'))
 
         # Determine which terms to show on the report:
-        # - If term_number=1: show only Term 1 column, Annual is blank
-        # - If term_number=2: show Term 1 + Term 2, Annual is blank
-        # - If term_number=3: show all 3 terms + Annual
-        # Default: show up to the term_number requested (or all if not specified)
-        if term_number:
-            terms_to_show = [t for t in all_terms if t.number <= term_number]
-            report_term   = term_number
-        else:
-            # Auto: show all terms that have any marks for this student
-            terms_to_show = all_terms
-            report_term   = max([t.number for t in all_terms] or [1])
+        # Always show all 3 terms. Fill data for terms that have marks, leave others blank.
+        terms_to_show = all_terms
+        report_term   = 3    # always show Annual column (blank if no data)
 
         # All subject assignments for this class
         assignments = list(SubjectAssignment.objects.filter(
@@ -2204,13 +2196,14 @@ class ReportCardViewSet(viewsets.ViewSet):
                 else:
                     term_data[t.number] = None
 
-            # Annual average only if report_term == 3 (all terms done)
-            term_avgs = [
+            # Annual average only if ALL 3 terms have data for this subject
+            term_avgs_all = [
                 term_data[t.number]['average']
                 for t in terms_to_show
                 if term_data.get(t.number) and term_data[t.number]['average'] is not None
             ]
-            annual_avg = round(sum(term_avgs) / len(term_avgs), 2) if (term_avgs and report_term == 3) else None
+            # Only compute annual if we have data for all 3 terms
+            annual_avg = round(sum(term_avgs_all) / len(term_avgs_all), 2) if len(term_avgs_all) == len(terms_to_show) and len(terms_to_show) == 3 else None
 
             subject_rows.append({
                 'assignment_id': a.id,
@@ -2239,10 +2232,11 @@ class ReportCardViewSet(viewsets.ViewSet):
                 for row in subject_rows
                 if row['terms'].get(t.number) and row['terms'][t.number]['average'] is not None
             ]
-            total_pts = sum(avgs)
-            pct = round(total_pts / class_max_per_term * 100, 2) if class_max_per_term > 0 else None
+            has_data = len(avgs) > 0
+            total_pts = sum(avgs) if has_data else None
+            pct = round(total_pts / class_max_per_term * 100, 2) if (has_data and class_max_per_term > 0) else None
             term_totals[t.number] = {
-                'total_points': round(total_pts, 2),
+                'total_points': round(total_pts, 2) if total_pts is not None else None,
                 'class_max':    class_max_per_term,
                 'percentage':   pct,
                 'position':     None,
@@ -2254,6 +2248,18 @@ class ReportCardViewSet(viewsets.ViewSet):
         ).select_related('student')
 
         for t in terms_to_show:
+            # Skip position calculation if this term has no marks at all
+            has_term_data = any(
+                SubjectMarkRecord.objects.filter(
+                    subject_assignment__class_def=class_def,
+                    term__number=t.number,
+                    status__in=submitted_statuses,
+                ).exists()
+            for _ in [1])  # just check existence
+
+            if not has_term_data:
+                continue  # leave position as None for this term
+
             classmate_scores = []
             for e in all_enrolments_for_term:
                 t_recs = SubjectMarkRecord.objects.filter(
@@ -2280,19 +2286,20 @@ class ReportCardViewSet(viewsets.ViewSet):
             if this_student:
                 term_totals[t.number]['position'] = this_student['position']
 
-        # Annual totals — only if all 3 terms
+        # Annual totals — only if all subjects have data in all 3 terms
         all_annual_avgs = [row['annual_avg'] for row in subject_rows if row['annual_avg'] is not None]
-        annual_total_pts = sum(all_annual_avgs) if report_term == 3 else 0
-        annual_pct = round(annual_total_pts / class_max_per_term * 100, 2) if (class_max_per_term > 0 and report_term == 3) else None
+        all_3_terms_complete = len(all_annual_avgs) == len(assignments) and len(assignments) > 0
+        annual_total_pts = round(sum(all_annual_avgs), 2) if all_3_terms_complete else 0
+        annual_pct = round(annual_total_pts / class_max_per_term * 100, 2) if (class_max_per_term > 0 and all_3_terms_complete) else None
 
-        # Annual position — only if all 3 terms
+        # Annual position — only if all 3 terms complete
         all_enrolments = Enrolment.objects.filter(
             class_def=class_def, status='active'
         ).select_related('student')
         total_students_in_class = all_enrolments.count()
 
         student_position = None
-        if report_term == 3:
+        if all_3_terms_complete:
             all_totals = []
             for e in all_enrolments:
                 recs = SubjectMarkRecord.objects.filter(
@@ -2343,8 +2350,8 @@ class ReportCardViewSet(viewsets.ViewSet):
                 {'number': t.number, 'label': t.label, 'status': t.status}
                 for t in terms_to_show
             ],
-            'report_term':         report_term,         # which term this report covers
-            'show_annual':         report_term == 3,    # only show annual when all 3 done
+            'report_term':         report_term,
+            'show_annual':         True,   # always show Annual column; data blank until all 3 terms done
             'subjects':            subject_rows,
             'term_totals':         term_totals,
             'annual_total_points': round(annual_total_pts, 2),

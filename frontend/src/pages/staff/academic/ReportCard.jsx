@@ -325,28 +325,11 @@ function SummaryRow({ label, terms, getTermVal, annualVal, bold, highlight, show
 // ── Class selector → student selector ─────────────────────────
 function ReportSelector({ onSelect }) {
   const [selectedClass, setSelectedClass] = useState(null)
-  const [selectedTerm,  setSelectedTerm]  = useState(1)   // default Term 1
 
   const { data: classesData, isLoading: loadingClasses } = useQuery({
     queryKey: ['classes-report'], queryFn: getClasses,
   })
   const classes = classesData?.data?.results || classesData?.data || []
-
-  // Get open year to fetch terms
-  const { data: termsData } = useQuery({
-    queryKey: ['terms-report'],
-    queryFn:  () => api.get('/academic/terms/'),
-  })
-  const allTerms = (termsData?.data?.results || termsData?.data || []).filter(t =>
-    classes.some(c => c.year_label === (termsData?.data?.results || termsData?.data || [])
-      .find(x => x.id === t.academic_year)?.label)
-  )
-  // Simpler: just show 1,2,3 — backend handles the rest
-  const termOptions = [
-    { number: 1, label: '1st Term Report' },
-    { number: 2, label: '2nd Term Report' },
-    { number: 3, label: '3rd Term Report (Annual)' },
-  ]
 
   const { data: enrolData, isLoading: loadingStudents } = useQuery({
     queryKey: ['enrol-report', selectedClass?.id],
@@ -364,31 +347,12 @@ function ReportSelector({ onSelect }) {
             <p className="page-subtitle">Generate and print official Learner Assessment Reports</p>
           </div>
         </div>
-
-        {/* Term selector */}
-        <div className="card p-4">
-          <div className="text-sm font-semibold text-slate-600 mb-3">Select Term</div>
-          <div className="flex gap-3 flex-wrap">
-            {termOptions.map(t => (
-              <button key={t.number} onClick={() => setSelectedTerm(t.number)}
-                className={clsx('px-4 py-2 rounded-xl text-sm font-semibold border-2 transition-colors',
-                  selectedTerm === t.number
-                    ? 'bg-navy text-white border-navy'
-                    : 'bg-white text-slate-600 border-slate-200 hover:border-navy hover:text-navy')}>
-                {t.label}
-              </button>
-            ))}
-          </div>
-          <p className="text-xs text-slate-400 mt-2">
-            {selectedTerm === 1 && 'Shows 1st Term marks only. Annual column is blank.'}
-            {selectedTerm === 2 && 'Shows 1st and 2nd Term marks. Annual column is blank.'}
-            {selectedTerm === 3 && 'Shows all 3 terms + Annual average, percentage and position.'}
-          </p>
-        </div>
-
         <div className="alert-info flex gap-2">
           <AlertCircle size={15} className="text-blue-500 flex-shrink-0 mt-0.5" />
-          <span className="text-sm">Select a class, then click a student to view their report card.</span>
+          <span className="text-sm">
+            Select a class and student to view their report card.
+            The report shows all 3 terms — filled for terms with marks, blank for future terms.
+          </span>
         </div>
         {loadingClasses ? (
           <div className="animate-pulse space-y-3">{[1,2,3].map(i => <div key={i} className="h-16 bg-slate-100 rounded" />)}</div>
@@ -424,21 +388,8 @@ function ReportSelector({ onSelect }) {
           </button>
           <div>
             <h1 className="page-title">Report Cards — {selectedClass.label}</h1>
-            <p className="page-subtitle">
-              {selectedTerm === 1 ? '1st Term' : selectedTerm === 2 ? '2nd Term' : '3rd Term (Annual)'} ·{' '}
-              {enrolments.length} students
-            </p>
+            <p className="page-subtitle">{enrolments.length} students</p>
           </div>
-        </div>
-        {/* Change term without going back */}
-        <div className="flex border border-slate-200 rounded-lg overflow-hidden text-sm font-semibold">
-          {[1,2,3].map(n => (
-            <button key={n} onClick={() => setSelectedTerm(n)}
-              className={clsx('px-3 py-1.5 transition-colors',
-                selectedTerm === n ? 'bg-navy text-white' : 'bg-white text-slate-500 hover:bg-slate-50')}>
-              {n === 1 ? '1st' : n === 2 ? '2nd' : '3rd'}
-            </button>
-          ))}
         </div>
       </div>
 
@@ -465,7 +416,7 @@ function ReportSelector({ onSelect }) {
                   </td>
                   <td>
                     <button
-                      onClick={() => onSelect(e.student, selectedClass.id, e.student_name, selectedTerm)}
+                      onClick={() => onSelect(e.student, selectedClass.id, e.student_name)}
                       className="btn-primary btn-sm flex items-center gap-1.5">
                       <Printer size={12} /> View Report
                     </button>
@@ -485,17 +436,17 @@ function ReportSelector({ onSelect }) {
 
 // ── Main page ──────────────────────────────────────────────────
 export default function ReportCard() {
-  const [params, setParams] = useState(null)   // { studentId, classId, studentName, termNumber }
+  const [params, setParams] = useState(null)   // { studentId, classId, studentName }
 
   const { data, isLoading, error } = useQuery({
-    queryKey: ['report-card', params?.studentId, params?.classId, params?.termNumber],
-    queryFn:  () => getReport(params.studentId, params.classId, params.termNumber),
+    queryKey: ['report-card', params?.studentId, params?.classId],
+    queryFn:  () => getReport(params.studentId, params.classId),
     enabled:  !!params,
   })
   const reportData = data?.data
 
   if (!params) {
-    return <ReportSelector onSelect={(sid, cid, name, termNum) => setParams({ studentId: sid, classId: cid, studentName: name, termNumber: termNum })} />
+    return <ReportSelector onSelect={(sid, cid, name) => setParams({ studentId: sid, classId: cid, studentName: name })} />
   }
 
   return (
@@ -508,27 +459,12 @@ export default function ReportCard() {
           </button>
           <div>
             <h1 className="page-title">Report Card — {params.studentName}</h1>
-            <p className="page-subtitle">
-              {params.termNumber === 1 ? '1st Term' : params.termNumber === 2 ? '2nd Term' : '3rd Term'} Report
-            </p>
+            <p className="page-subtitle">Learner Assessment Report — All Terms</p>
           </div>
         </div>
-        <div className="flex gap-2">
-          {/* Term selector */}
-          <div className="flex border border-slate-200 rounded-lg overflow-hidden text-sm font-semibold">
-            {[1,2,3].map(n => (
-              <button key={n}
-                onClick={() => setParams(p => ({ ...p, termNumber: n }))}
-                className={clsx('px-3 py-1.5 transition-colors',
-                  params.termNumber === n ? 'bg-navy text-white' : 'bg-white text-slate-500 hover:bg-slate-50')}>
-                {n === 1 ? '1st' : n === 2 ? '2nd' : '3rd'} Term
-              </button>
-            ))}
-          </div>
-          <button onClick={() => window.print()} className="btn-primary flex items-center gap-2">
-            <Printer size={15} /> Print / Save PDF
-          </button>
-        </div>
+        <button onClick={() => window.print()} className="btn-primary flex items-center gap-2">
+          <Printer size={15} /> Print / Save PDF
+        </button>
       </div>
 
       {isLoading ? (
