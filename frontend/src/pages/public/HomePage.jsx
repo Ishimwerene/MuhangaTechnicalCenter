@@ -9,6 +9,10 @@ import api from '@/api/client'
 import PublicNav from '@/components/public/PublicNav'
 import PublicFooter from '@/components/public/PublicFooter'
 import { IMG } from '@/assets/images'
+import nitSod1 from '@/assets/programmes/nit-sod-1.jpg'
+import nitSod2 from '@/assets/programmes/nit-sod-2.jpg'
+import nitSod3 from '@/assets/programmes/nit-sod-3.jpg'
+import nitSod4 from '@/assets/programmes/nit-sod-4.jpg'
 
 // ── Programmes ─────────────────────────────────────────────────
 const PROGRAMMES = [
@@ -42,11 +46,16 @@ const LIFE_IMGS = [
 function Hero() {
   return (
     <section className="relative min-h-[92vh] flex items-end overflow-hidden bg-navy-dark">
-      <img
-        src={IMG.hero}
-        alt="Muhanga Technical Center campus"
+      {/* Video background */}
+      <video
+        autoPlay muted loop playsInline
         className="absolute inset-0 w-full h-full object-cover object-center"
-      />
+        poster={IMG.hero}
+      >
+        <source src="/hero-video.mp4" type="video/mp4" />
+        {/* Fallback image if video fails */}
+        <img src={IMG.hero} alt="Muhanga Technical Center campus" className="absolute inset-0 w-full h-full object-cover" />
+      </video>
       <div className="absolute inset-0 bg-gradient-to-t from-navy-dark/95 via-navy-dark/55 to-navy/30" />
 
       <div className="relative site-container pb-20 pt-32 w-full">
@@ -194,6 +203,123 @@ function Programmes() {
             View All Programmes
             <ArrowRight size={16} className="transition-transform group-hover:translate-x-1" />
           </Link>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+// ── NIT & SOD Spotlight ────────────────────────────────────────
+const SPOTLIGHT_PROGRAMMES = [
+  {
+    code:    'SOD',
+    name:    'Software Development',
+    color:   'bg-blue-700',
+    accent:  '#1d4ed8',
+    levels:  'Level 3 · Level 4 · Level 5',
+    img:     nitSod2,
+    intro:   'Software Development at MTC trains students to design, build and deploy real-world digital solutions. From web and mobile applications to database management and algorithms, students gain hands-on experience with modern technologies used across industry.',
+    skills:  ['Web & Mobile Development', 'Database Management', 'Algorithms & Logic', 'Professional English for IT', 'Project Management'],
+  },
+  {
+    code:    'NIT',
+    name:    'Networking & Internet Technology',
+    color:   'bg-teal-700',
+    accent:  '#0f766e',
+    levels:  'Level 3 · Level 4 · Level 5',
+    img:     nitSod1,
+    intro:   'The NIT programme develops skilled network engineers capable of designing, installing and maintaining modern IT infrastructure. Students work with real networking equipment, learning everything from local area networks to enterprise-level systems and cybersecurity fundamentals.',
+    skills:  ['Network Design & Installation', 'Cisco Routing & Switching', 'Cybersecurity Fundamentals', 'Server Administration', 'Technical Support'],
+  },
+]
+
+function NitSodSpotlight() {
+  return (
+    <section className="section bg-slate-50 overflow-hidden">
+      <div className="site-container">
+        <div className="text-center mb-12">
+          <div className="gold-rule mx-auto" />
+          <h2 className="section-title mx-auto">Featured Technical Programmes</h2>
+          <p className="section-subtitle mx-auto text-center">
+            Our ICT-focused programmes prepare students for Rwanda's rapidly growing digital economy
+            and beyond — with practical skills, industry certifications and career-ready competencies.
+          </p>
+        </div>
+
+        <div className="space-y-16">
+          {SPOTLIGHT_PROGRAMMES.map((prog, idx) => (
+            <div key={prog.code}
+              className={`grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-16 items-center ${idx % 2 === 1 ? 'lg:flex-row-reverse' : ''}`}>
+
+              {/* Image side */}
+              <div className={`relative ${idx % 2 === 1 ? 'lg:order-2' : ''}`}>
+                <div className="relative overflow-hidden aspect-[4/3] shadow-2xl">
+                  <img src={prog.img} alt={prog.name}
+                    className="w-full h-full object-cover transition-transform duration-700 hover:scale-105" />
+                  <div className="absolute inset-0 bg-gradient-to-tr from-black/40 to-transparent" />
+                  <div className={`absolute top-5 left-5 ${prog.color} text-white text-sm font-bold uppercase tracking-widest px-4 py-2 shadow-lg`}>
+                    {prog.code}
+                  </div>
+                </div>
+                {/* Accent photos */}
+                <div className="absolute -bottom-4 -right-4 w-32 h-24 overflow-hidden shadow-xl hidden md:block border-4 border-white">
+                  <img src={idx === 0 ? nitSod3 : nitSod4} alt={prog.name + ' lab'}
+                    className="w-full h-full object-cover" />
+                </div>
+              </div>
+
+              {/* Content side */}
+              <div className={idx % 2 === 1 ? 'lg:order-1' : ''}>
+                <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest mb-4"
+                  style={{ color: prog.accent }}>
+                  <span className="w-8 h-0.5 inline-block" style={{ backgroundColor: prog.accent }} />
+                  {prog.levels}
+                </div>
+                <h3 className="font-display text-3xl font-bold text-navy leading-tight mb-4">
+                  {prog.name}
+                </h3>
+                <p className="text-charcoal-muted text-base leading-relaxed mb-6">
+                  {prog.intro}
+                </p>
+
+                {/* Skills */}
+                <div className="mb-8">
+                  <div className="text-xs font-bold uppercase tracking-widest text-charcoal-muted mb-3">
+                    Key Competencies
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {prog.skills.map(s => (
+                      <span key={s} className="flex items-center gap-1.5 text-sm font-medium bg-white border border-slate-200 text-navy px-3 py-1.5 rounded-full shadow-sm">
+                        <CheckCircle2 size={13} style={{ color: prog.accent }} />
+                        {s}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                <Link to="/academics" className="btn-navy-outline group inline-flex">
+                  Learn About {prog.code}
+                  <ArrowRight size={16} className="transition-transform group-hover:translate-x-1" />
+                </Link>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Bottom stats strip */}
+        <div className="mt-16 grid grid-cols-2 md:grid-cols-4 gap-6 p-8 bg-navy text-white">
+          {[
+            { n: '3',      label: 'Qualification Levels',    sub: 'L3 through L5' },
+            { n: '100%',   label: 'Practical Training',      sub: 'Real equipment & labs' },
+            { n: 'NESA',   label: 'Accredited Programmes',   sub: 'RTB Recognised' },
+            { n: 'Career', label: 'Ready Graduates',         sub: 'Industry aligned' },
+          ].map(s => (
+            <div key={s.label} className="text-center">
+              <div className="font-display text-3xl font-bold text-gold mb-1">{s.n}</div>
+              <div className="text-sm font-semibold text-white">{s.label}</div>
+              <div className="text-xs text-white/50 mt-0.5">{s.sub}</div>
+            </div>
+          ))}
         </div>
       </div>
     </section>
@@ -475,6 +601,7 @@ export default function HomePage() {
       <Hero />
       <Introduction />
       <Programmes />
+      <NitSodSpotlight />
       <WhyMTC />
       <SchoolLife />
       <NewsSection />

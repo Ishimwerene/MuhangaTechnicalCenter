@@ -3,6 +3,31 @@ password = MuhangA@12345##;*****
 
 
 
+DEBUG=False
+SECRET_KEY=MtcSecretKey@2026!RandomString123
+ALLOWED_HOSTS=187.77.177.120,mtc-site.com,www.mtc-site.com,localhost,127.0.0.1
+
+DB_NAME=mtc_db
+DB_USER=mtc_user
+DB_PASSWORD=MtcDB@2026!
+DB_HOST=localhost
+DB_PORT=3306
+
+CORS_ALLOWED_ORIGINS=http://mtc-site.com,https://mtc-site.com,http://www.mtc-site.com,http://187.77.177.120
+
+SMS_PROVIDER_API_KEY=uk_Dz9-2xrG2aJkRy0_NeRNNsjznNklAAHf3W_mLGUn4fGGcc9XOMWAm5F9E4ypZ1Sx
+SMS_PROVIDER_URL=https://api.httpsms.com/v1/messages/send
+SMS_SENDER_ID=+250789609475
+
+SCHOOL_PHONE=+250789609475
+SCHOOL_EMAIL=info@muhanga.com
+
+CELERY_BROKER_URL=redis://localhost:6379/0
+CELERY_RESULT_BACKEND=redis://localhost:6379/0
+root@srv2260279:/var/www/mtc/backend#
+
+
+
 
 ==========
 SUPER USER
