@@ -2020,16 +2020,44 @@ class ClassResultsViewSet(viewsets.ViewSet):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        from apps.sms.services import send_sms_to_students, send_sms_batch
+        from apps.sms.services import send_sms_to_students, send_sms_batch, send_class_total_sms
 
         assessment_id = request.data.get('assessment_id')
         student_ids   = request.data.get('student_ids', [])
         force         = request.data.get('force', False)
+        use_totals    = request.data.get('use_totals', False)
+        class_id      = request.data.get('class_id')
 
+        # ── New flow: class-based totals with report card link ──
+        if use_totals and class_id:
+            if not student_ids:
+                return Response({'detail': 'Select at least one student.'}, status=400)
+            try:
+                result = send_class_total_sms(class_id, student_ids, sent_by=request.user, force=force)
+            except Exception as e:
+                return Response({'detail': f'SMS failed: {str(e)}'}, status=400)
+
+            if 'error' in result and result['error']:
+                return Response({'detail': result['error']}, status=400)
+
+            sent    = result.get('sent', 0)
+            failed  = result.get('failed', 0)
+            skipped = result.get('skipped', 0)
+            detail  = f"SMS sent: {sent} sent, {failed} failed, {skipped} skipped."
+            if skipped > 0 and sent == 0:
+                detail += " Already sent — use Force Resend to send again."
+            return Response({
+                'detail':    detail,
+                'sent':      sent,
+                'failed':    failed,
+                'skipped':   skipped,
+                'batch_ref': result.get('batch_ref', ''),
+            })
+
+        # ── Legacy flow: assessment-based ──
         if not assessment_id:
-            return Response({'detail': 'assessment_id is required.'}, status=400)
+            return Response({'detail': 'assessment_id or (use_totals + class_id) is required.'}, status=400)
 
-        # If student_ids is empty list → send to ALL students in assessment
         if not student_ids:
             result = send_sms_batch(assessment_id, sent_by=request.user)
         else:
