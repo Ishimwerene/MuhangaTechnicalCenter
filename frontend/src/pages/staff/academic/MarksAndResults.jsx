@@ -203,11 +203,17 @@ function ClassResultsTab({ classId, classLabel, isAdmin }) {
     enabled:  isAdmin,
   })
   const summarySubjects     = summaryData?.data || []
-  // A subject blocks SMS only if it HAS records but some are not yet approved/published.
-  // Subjects with no records at all (not entered yet) do not block the send.
-  const subjectsWithRecords = summarySubjects.filter(s => s.records?.length > 0)
+  // Only count records that have marks entered — ignore empty draft records
+  const subjectsWithRecords = summarySubjects.filter(s =>
+    s.records?.some(r => r.cat_mark != null || r.exam_mark != null ||
+      r.cat_attendance === 'absent' || r.exam_attendance === 'absent')
+  )
   const allSubjectsApproved = subjectsWithRecords.length > 0 &&
-    subjectsWithRecords.every(s => s.records.every(r => ['approved', 'published'].includes(r.status)))
+    subjectsWithRecords.every(s =>
+      s.records
+        .filter(r => r.cat_mark != null || r.exam_mark != null || r.cat_attendance === 'absent' || r.exam_attendance === 'absent')
+        .every(r => ['approved', 'published'].includes(r.status))
+    )
   const canSendSMS = isAdmin && allSubjectsApproved
 
   const result        = data?.data
@@ -643,8 +649,13 @@ function SubjectReviewTab({ classId, isDOS }) {
       {subjects.map(s => {
         const records     = s.records || []
         const hasMarks    = records.some(r => r.cat_mark != null || r.exam_mark != null || r.cat_attendance === 'absent' || r.exam_attendance === 'absent')
-        const allApproved = records.length > 0 && records.every(r => ['approved','published'].includes(r.status))
-        const allPublished = records.length > 0 && records.every(r => r.status === 'published')
+        // Only count records that actually have marks entered — ignore empty drafts
+        const enteredRecords = records.filter(r =>
+          r.cat_mark != null || r.exam_mark != null ||
+          r.cat_attendance === 'absent' || r.exam_attendance === 'absent'
+        )
+        const allApproved  = enteredRecords.length > 0 && enteredRecords.every(r => ['approved','published'].includes(r.status))
+        const allPublished = enteredRecords.length > 0 && enteredRecords.every(r => r.status === 'published')
         // Show Approve All whenever there are marks AND not everything is approved/published
         const needsApproval = hasMarks && !allApproved
         const isExp       = expanded === s.assignment_id

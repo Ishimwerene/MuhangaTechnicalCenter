@@ -1331,6 +1331,7 @@ class SubjectMarkRecordViewSet(viewsets.ModelViewSet):
             return Response({'detail': 'assignment_id is required.'}, status=400)
         if request.user.role not in ('system_admin', 'school_admin', 'dos'):
             return Response({'detail': 'Only DOS or Admin can publish.'}, status=403)
+        # Publish all approved records; unentered draft records are left as-is.
         updated = SubjectMarkRecord.objects.filter(
             subject_assignment_id=assignment_id,
             status=SubjectMarkRecord.STATUS_APPROVED,
