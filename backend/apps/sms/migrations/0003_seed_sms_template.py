@@ -10,15 +10,17 @@ def seed_template(apps, schema_editor):
     if not SMSTemplate.objects.exists():
         SMSTemplate.objects.create(
             language  = 'rw',
-            version   = '1.0',
+            version   = '1.2',
             is_active = True,
             body=(
-                "Muraho neza mubyeyi wa {STUDENT_NAME}. "
-                "Umwana wanyu {STUDENT_NAME}, wiga mu {CLASS_NAME}, "
-                "yagize {MARK}% aba ku mwanya wa {POSITION} muri iri suzuma. "
+                "Muraho neza mubyeyi wa {STUDENT_NAME}."
+                "Ku Ndangamanota y'igihebwe cya mbere umwana wanyu {STUDENT_NAME}, "
+                "wiga mu {CLASS_NAME}, "
+                "yagize {MARK}% aba ku mwanya wa {POSITION}. "
                 "Ku bindi bisobanuro mwahamagara kuri {SCHOOL_PHONE} "
                 "cyangwa mukatwandikira kuri {SCHOOL_EMAIL}. "
-                "Murakoze cyane. - MTC"
+                "Murakoze cyane. - MTC\n\n"
+                "Report card: {REPORT_LINK}"
             ),
         )
 
