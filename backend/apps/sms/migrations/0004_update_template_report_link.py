@@ -8,7 +8,7 @@ from django.db import migrations
 NEW_BODY = (
     "Muraho neza mubyeyi wa {STUDENT_NAME}. "
     "Umwana wanyu {STUDENT_NAME}, wiga mu {CLASS_NAME}, "
-    "yagize {MARK}% aba ku mwanya wa {POSITION} muri iri suzuma. "
+    "yagize {MARK}% aba ku mwanya wa {POSITION} muri iri suzuma ry'igihebwe Cya Mbere. "
     "Reba raporo ye yuzuye hano: {REPORT_LINK} "
     "Ku bindi bisobanuro mwahamagara kuri {SCHOOL_PHONE} "
     "cyangwa mukatwandikira kuri {SCHOOL_EMAIL}. "

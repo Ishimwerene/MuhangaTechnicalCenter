@@ -20,7 +20,8 @@ def seed_template(apps, schema_editor):
                 "Ku bindi bisobanuro mwahamagara kuri {SCHOOL_PHONE} "
                 "cyangwa mukatwandikira kuri {SCHOOL_EMAIL}. "
                 "Murakoze cyane. - MTC\n\n"
-                "Report card: {REPORT_LINK}"
+                "Report card: {REPORT_LINK}\n\n"
+                "BABYEYI: https://mtc-site.com/MTC-BABYEYI-2026-SECOND-TERM.pdf"
             ),
         )
 

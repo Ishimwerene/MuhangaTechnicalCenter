@@ -290,7 +290,7 @@ export default function PublicReportCard() {
               </div>
               <div style={{ textAlign:'right' }}>
                 <div style={{ marginBottom:'20px' }}>Date: _______________</div>
-                <div style={{ fontWeight:'bold' }}>MUHANGA TECHNICAL CENTER</div>
+                <div style={{ fontWeight:'bold' }}>Mariane NTABUGI</div>
                 <div>School Manager</div>
                 <div style={{ marginTop:'8px' }}>Signature: _______________</div>
               </div>
