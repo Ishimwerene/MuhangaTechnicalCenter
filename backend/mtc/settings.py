@@ -134,6 +134,7 @@ SMS_PROVIDER_URL     = env('SMS_PROVIDER_URL',     default='')
 SMS_SENDER_ID        = env('SMS_SENDER_ID',        default='MTC')
 SCHOOL_PHONE         = env('SCHOOL_PHONE',         default='')
 SCHOOL_EMAIL         = env('SCHOOL_EMAIL',         default='')
+SITE_URL             = env('SITE_URL',             default='https://mtc-site.com')
 
 # ── Celery ──────────────────────────────────────────────────
 CELERY_BROKER_URL      = env('CELERY_BROKER_URL',      default='redis://localhost:6379/0')

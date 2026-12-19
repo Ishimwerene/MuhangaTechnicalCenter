@@ -203,9 +203,11 @@ function ClassResultsTab({ classId, classLabel, isAdmin }) {
     enabled:  isAdmin,
   })
   const summarySubjects     = summaryData?.data || []
-  const allSubjectsApproved = summarySubjects.length > 0 && summarySubjects.every(s =>
-    s.records?.length > 0 && s.records.every(r => ['approved', 'published'].includes(r.status))
-  )
+  // A subject blocks SMS only if it HAS records but some are not yet approved/published.
+  // Subjects with no records at all (not entered yet) do not block the send.
+  const subjectsWithRecords = summarySubjects.filter(s => s.records?.length > 0)
+  const allSubjectsApproved = subjectsWithRecords.length > 0 &&
+    subjectsWithRecords.every(s => s.records.every(r => ['approved', 'published'].includes(r.status)))
   const canSendSMS = isAdmin && allSubjectsApproved
 
   const result        = data?.data
@@ -217,11 +219,22 @@ function ClassResultsTab({ classId, classLabel, isAdmin }) {
     mutationFn: (payload) => sendSMS(payload),
     onSuccess: (res) => {
       const d = res.data
-      if (d.sent > 0) toast.success(`SMS sent to ${d.sent} parent${d.sent > 1 ? 's' : ''}.`)
-      else toast.error('All skipped — already sent. Use Force Resend.')
+      if (d.sent > 0 && d.failed === 0) {
+        toast.success(`SMS sent to ${d.sent} parent${d.sent > 1 ? 's' : ''}.`)
+      } else if (d.sent > 0) {
+        toast.success(`${d.sent} sent.`)
+        toast.error(`${d.failed} failed — check SMS logs.`)
+      } else if (d.failed > 0) {
+        toast.error(`SMS failed for ${d.failed} student(s). Check SMS configuration.`)
+      } else {
+        toast.error(d.detail || 'All skipped — already sent. Use Force Resend.')
+      }
       setSelectedIds(new Set())
     },
-    onError: (err) => toast.error(err?.response?.data?.detail || 'SMS failed.'),
+    onError: (err) => {
+      const msg = err?.response?.data?.detail || err?.message || 'SMS request failed.'
+      toast.error(msg)
+    },
   })
 
   const doSend = (force = false) => {
@@ -284,7 +297,7 @@ function ClassResultsTab({ classId, classLabel, isAdmin }) {
             <div className="alert-warn flex gap-2">
               <AlertCircle size={14} className="flex-shrink-0 mt-0.5" />
               <span className="text-sm">
-                SMS cannot be sent yet. All subjects must be approved first.
+                SMS cannot be sent yet. All entered subjects must be approved or published first.
                 Go to <strong>Subject Reviews</strong> tab to check status.
               </span>
             </div>

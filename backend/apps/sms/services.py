@@ -356,7 +356,8 @@ def send_class_total_sms(class_id: int, student_ids: list, sent_by, force: bool 
             log.sent_at = timezone.now()
             sent_count += 1
         else:
-            log.status = SMSLog.STATUS_FAILED
+            log.status       = SMSLog.STATUS_FAILED
+            log.provider_err = result.get('error', '')   # keep error for log inspection
             failed_count += 1
         log.save()
 
@@ -369,6 +370,7 @@ def send_class_total_sms(class_id: int, student_ids: list, sent_by, force: bool 
     }
 
 
+def send_sms_to_students(assessment_id: int, student_ids: list, sent_by, force: bool = False) -> dict:
     """
     Send SMS to specific students (selected by admin).
     force=True allows resending even if already sent.

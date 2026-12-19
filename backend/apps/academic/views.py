@@ -2057,9 +2057,16 @@ class ClassResultsViewSet(viewsets.ViewSet):
             sent    = result.get('sent', 0)
             failed  = result.get('failed', 0)
             skipped = result.get('skipped', 0)
-            detail  = f"SMS sent: {sent} sent, {failed} failed, {skipped} skipped."
-            if skipped > 0 and sent == 0:
-                detail += " Already sent — use Force Resend to send again."
+            if sent > 0 and failed == 0:
+                detail = f"SMS sent successfully to {sent} parent(s)."
+            elif sent > 0:
+                detail = f"{sent} sent, {failed} failed, {skipped} skipped."
+            elif failed > 0:
+                detail = f"SMS failed for all {failed} student(s). Check SMS settings or provider status."
+            elif skipped > 0 and sent == 0 and failed == 0:
+                detail = f"All {skipped} already sent — use Force Resend to send again."
+            else:
+                detail = "No SMS was sent."
             return Response({
                 'detail':    detail,
                 'sent':      sent,
