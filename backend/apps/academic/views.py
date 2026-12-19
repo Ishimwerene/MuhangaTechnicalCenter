@@ -1669,14 +1669,15 @@ class ClassResultsViewSet(viewsets.ViewSet):
                 'position':          None,
             })
 
-        # Sort and assign positions using the same normalised total for both
-        # sort order AND tie-break — consistent standard competition ranking:
-        # equal scores share a position; the next distinct score jumps to i+1.
-        results.sort(key=lambda x: x['normalized_total'], reverse=True)
+        # Sort and assign positions using percentage — this matches what is
+        # displayed on screen and ensures the visible order is always consistent
+        # with the rank number. Standard competition ranking: ties share a
+        # position; the next distinct score jumps to the actual 1-based rank.
+        results.sort(key=lambda x: x['percentage'] or 0, reverse=True)
         for i, r in enumerate(results):
             if i == 0:
                 r['position'] = 1
-            elif r['normalized_total'] == results[i - 1]['normalized_total']:
+            elif r['percentage'] == results[i - 1]['percentage']:
                 r['position'] = results[i - 1]['position']   # tie — same position
             else:
                 r['position'] = i + 1   # jump to actual 1-based rank
