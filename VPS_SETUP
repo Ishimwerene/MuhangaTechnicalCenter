@@ -20,7 +20,7 @@ SMS_PROVIDER_URL=https://api.httpsms.com/v1/messages/send
 SMS_SENDER_ID=+250784990502
 
 SCHOOL_PHONE=+250784990502
-SCHOOL_EMAIL=info@muhanga.com
+SCHOOL_EMAIL=muhatech20@yahoo.com
 
 CELERY_BROKER_URL=redis://localhost:6379/0
 CELERY_RESULT_BACKEND=redis://localhost:6379/0

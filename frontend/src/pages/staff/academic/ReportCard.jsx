@@ -108,7 +108,7 @@ function ReportCardPrint({ data }) {
           <div>MINISTRY OF EDUCATION</div>
           <div>DISTRICT: MUHANGA</div>
           <div style={{ fontWeight: 'bold' }}>MUHANGA TECHNICAL CENTER</div>
-          <div>Email: muhatech28@yahoo.com</div>
+          <div>Email: muhatech20@yahoo.com</div>
           <div>Tel: 078-499-0502</div>
         </div>
         {/* Center logo */}
@@ -281,7 +281,7 @@ function ReportCardPrint({ data }) {
           </div>
           <div style={{ textAlign: 'right' }}>
             <div style={{ marginBottom: '20px' }}>Date: _______________</div>
-            <div style={{ fontWeight: 'bold' }}>MUHANGA TECHNICAL CENTER</div>
+            <div style={{ fontWeight: 'bold' }}>Mariane NTABUGI</div>
             <div>School Manager</div>
             <div style={{ marginTop: '8px' }}>Signature: _______________</div>
           </div>

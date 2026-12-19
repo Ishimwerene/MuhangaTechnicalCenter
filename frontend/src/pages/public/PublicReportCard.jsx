@@ -159,7 +159,7 @@ export default function PublicReportCard() {
               <div>MINISTRY OF EDUCATION</div>
               <div>DISTRICT: MUHANGA</div>
               <div style={{ fontWeight:'bold' }}>MUHANGA TECHNICAL CENTER</div>
-              <div>Email: muhatech28@yahoo.com</div>
+              <div>Email: muhatech20@yahoo.com</div>
               <div>Tel: 078-499-0502</div>
             </div>
             <div style={{ display:'flex', flexDirection:'column', alignItems:'center' }}>
