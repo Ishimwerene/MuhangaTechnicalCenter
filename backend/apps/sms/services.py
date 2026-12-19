@@ -27,11 +27,13 @@ def _get_report_link(student_id: int, class_id: int) -> str:
 
 def build_message(template: SMSTemplate, student_name: str, class_name: str,
                   mark: float, position: int, report_link: str = '') -> str:
+    # Format mark: show one decimal if not a whole number (e.g. 85.6%), else integer (e.g. 90%)
+    mark_str = f'{mark:.1f}' if mark != int(mark) else str(int(mark))
     return (
         template.body
         .replace('{STUDENT_NAME}', student_name)
         .replace('{CLASS_NAME}',   class_name)
-        .replace('{MARK}',         str(int(mark)))
+        .replace('{MARK}',         mark_str)
         .replace('{POSITION}',     str(position))
         .replace('{REPORT_LINK}',  report_link)
         .replace('{SCHOOL_PHONE}', getattr(settings, 'SCHOOL_PHONE', ''))
@@ -242,6 +244,14 @@ def send_class_total_sms(class_id: int, student_ids: list, sent_by, force: bool 
 
     class_label = str(enrolments.first().class_def) if enrolments.exists() else f'Class {class_id}'
 
+    # class_max = sum of per-subject average maxes (mean of cat_max + exam_max per subject)
+    # This is the same denominator used by the class-totals endpoint and report card.
+    assignments = list(SubjectAssignment.objects.filter(class_def_id=class_id))
+    class_max = sum(
+        (float(a.cat_max or 0) + float(a.exam_max or 0)) / 2
+        for a in assignments
+    ) if assignments else 0
+
     # Calculate annual totals for ranking — same raw-average rule as the report card:
     # per subject, average the term averages of the entered marks, then sum over subjects.
     submitted_statuses = ['cat_submitted', 'exam_draft', 'exam_submitted', 'approved', 'published']
@@ -274,16 +284,17 @@ def send_class_total_sms(class_id: int, student_ids: list, sent_by, force: bool 
             sum(term_avgs.values()) / len(term_avgs)
             for term_avgs in subj_avgs.values()
         ), 2) if subj_avgs else 0.0
-        all_totals.append((e.student, total))
+        pct = round(total / class_max * 100, 1) if class_max > 0 else 0.0
+        all_totals.append((e.student, total, pct))
 
-    # Sort and rank
+    # Sort and rank by total (raw sum)
     all_totals.sort(key=lambda x: x[1], reverse=True)
-    rank_map = {}
+    rank_map = {}   # student_id -> (total, percentage, position)
     position = 1
-    for i, (student, total) in enumerate(all_totals):
+    for i, (student, total, pct) in enumerate(all_totals):
         if i > 0 and total < all_totals[i-1][1]:
             position = i + 1
-        rank_map[student.id] = (total, position)
+        rank_map[student.id] = (total, pct, position)
 
     batch_ref  = str(uuid.uuid4())
     sent_count = failed_count = skipped = 0
@@ -294,7 +305,7 @@ def send_class_total_sms(class_id: int, student_ids: list, sent_by, force: bool 
             skipped += 1
             continue
 
-        total, pos = rank_map.get(student_id, (0, 0))
+        total, pct, pos = rank_map.get(student_id, (0, 0.0, 0))
         if total == 0:
             skipped += 1
             continue
@@ -324,7 +335,7 @@ def send_class_total_sms(class_id: int, student_ids: list, sent_by, force: bool 
             template,
             student_name=student.full_name,
             class_name=class_label,
-            mark=round(total),
+            mark=pct,       # percentage, e.g. 85.6 — not the raw sum
             position=pos,
             report_link=_get_report_link(student_id, class_id),
         )
