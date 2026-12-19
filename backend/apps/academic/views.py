@@ -1669,13 +1669,17 @@ class ClassResultsViewSet(viewsets.ViewSet):
                 'position':          None,
             })
 
-        # Sort by normalised /100 total — fair across subjects with different maxes
+        # Sort and assign positions using the same normalised total for both
+        # sort order AND tie-break — consistent standard competition ranking:
+        # equal scores share a position; the next distinct score jumps to i+1.
         results.sort(key=lambda x: x['normalized_total'], reverse=True)
-        position = 1
         for i, r in enumerate(results):
-            if i > 0 and r['grand_total'] < results[i - 1]['grand_total']:
-                position = i + 1
-            r['position'] = position
+            if i == 0:
+                r['position'] = 1
+            elif r['normalized_total'] == results[i - 1]['normalized_total']:
+                r['position'] = results[i - 1]['position']   # tie — same position
+            else:
+                r['position'] = i + 1   # jump to actual 1-based rank
 
         return Response({
             'class_id':       int(class_id),
@@ -2436,10 +2440,15 @@ def _compute_positions(class_def, assignments, terms, submitted_statuses, studen
 
     def _rank(scores):
         scores.sort(key=lambda x: x[1], reverse=True)
-        pos, found = 1, None
+        found = None
         for i, (sid, sc) in enumerate(scores):
-            if i > 0 and sc < scores[i - 1][1]:
-                pos = i + 1
+            if i == 0:
+                pos = 1
+            elif sc == scores[i - 1][1]:
+                pos = scores[i - 1][2]   # tie — carry previous position
+            else:
+                pos = i + 1              # jumped rank after tie group
+            scores[i] = (sid, sc, pos)   # attach position to tuple
             if sid == student.id:
                 found = pos
         return found
